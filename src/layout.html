@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11252b">
+<meta name="author" content="Joseph W Samarneh">
+<meta name="description" content="Explore packet loss in CSV logs from sensors and IoT devices. Compare streams, inspect missing sequence numbers and test window coverage offline.">
+<title>Packet Loss Analyzer · Joseph W Samarneh</title>
+<style>
+@@style.css@@
+</style>
+</head>
+<body>
+<header class="bar"><div class="shell bar-inner">
+  <div class="identity"><svg viewBox="0 0 38 32" width="38" height="32" aria-hidden="true" fill="currentColor"><path d="M1 12h5v10H1zm8-7h5v22H9zm16 2h5v18h-5zm8 6h5v7h-5z"/><path d="M17 1h5v11h-5zm0 19h5v11h-5z" fill="#ff976e"/></svg>
+    <h1>Packet Loss Analyzer</h1><span class="version">v1.0</span></div>
+  <span class="local"><i data-icon="shield"></i>Local only</span>
+  <button type="button" id="guideBtn" class="top-link" aria-label="Quick guide"><i data-icon="book"></i><span>Guide</span></button>
+  <button type="button" id="importBtn" class="primary"><i data-icon="upload"></i>Import CSV</button>
+</div></header>
+<main class="shell">
+  <noscript>Open this file in a browser with JavaScript enabled to analyze a log.</noscript>
+  <section class="titlebar" aria-label="Current log">
+    <div class="heading">
+      <div class="run"><h2 id="runName">Field sensor trial</h2><span id="sourceTag">Example</span></div>
+      <div class="meta" id="runInfo"></div>
+    </div>
+    <div class="actions">
+      <button id="examplesBtn" class="secondary"><i data-icon="layers"></i>Examples<i data-icon="down"></i></button>
+      <button id="exportBtn" class="dark"><i data-icon="download"></i>Export<i data-icon="down"></i></button>
+    </div>
+  </section>
+  <div class="grid">
+    <aside>
+      <section class="panel streams">
+        <div class="flex"><h3>Streams <span id="streamCount" class="badge"></span></h3><span class="muted tiny">Loss %</span></div>
+        <div id="streamList" role="group" aria-label="Select a stream"></div>
+      </section>
+      <section class="panel details">
+        <h3>Log details</h3><dl id="logInfo"></dl>
+        <button id="settingsBtn" class="text-btn"><i data-icon="sliders"></i>Analysis settings</button>
+      </section>
+      <section class="panel distribution" aria-label="Burst size distribution">
+        <h3>Burst lengths</h3>
+        <div id="distribution"></div>
+      </section>
+    </aside>
+    <div class="analysis">
+      <div id="advisory" role="status" hidden></div>
+      <section class="panel metrics" id="metrics" aria-label="Selected stream"></section>
+      <section class="panel timepanel">
+        <div class="chart-head flex">
+          <div><h3>Loss timeline</h3><div id="chartLabel" aria-live="polite"></div></div>
+          <div class="zoom">
+            <button id="panLeft" aria-label="Pan left" title="Pan left"><i data-icon="left"></i></button>
+            <button id="zoomOut" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+            <button id="zoomIn" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+            <button id="panRight" aria-label="Pan right" title="Pan right"><i data-icon="right"></i></button>
+            <button id="reset">Reset</button>
+          </div>
+        </div>
+        <div id="timeline">
+          <div id="graph"></div>
+          <div id="plot" tabindex="0" role="slider" aria-label="Inspect timeline buckets" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1" aria-describedby="chartHelp">
+            <div id="cursor" hidden></div><div id="selection" hidden></div><div id="tip" hidden></div>
+          </div>
+        </div>
+        <div class="chart-foot"><div class="legend"><span><b></b>Missing packets</span><span><b></b>No loss</span></div>
+          <span id="chartHelp">Drag to zoom · Arrow keys to inspect</span></div>
+      </section>
+      <section class="panel lower">
+        <div class="tabs" role="tablist" aria-label="Stream details">
+          <button id="burstTab" role="tab" aria-selected="true" aria-controls="bursts">Loss bursts <span class="badge" id="gapCount"></span></button>
+          <button id="windowsTab" role="tab" aria-selected="false" aria-controls="windows">Window test</button>
+          <button id="checksTab" role="tab" aria-selected="false" aria-controls="checks">Data checks</button>
+        </div>
+        <section id="bursts" role="tabpanel" aria-labelledby="burstTab">
+          <div id="burstTable"></div><div id="paging" class="flex"></div>
+        </section>
+        <section id="windows" class="padded" role="tabpanel" aria-labelledby="windowsTab" hidden>
+          <p>How many overlapping windows contain enough packets? Each window advances one packet across the full stream.</p>
+          <form id="testForm">
+            <label>Window size<input type="number" min="1" max="1000000" id="widthInput" value="10" required></label>
+            <label>Required packets<input type="number" min="1" max="1000000" id="requiredInput" value="8" required></label>
+            <button type="submit" class="dark">Run test</button>
+          </form>
+          <div id="testError" class="error" role="alert" hidden></div>
+          <div id="windowResults" aria-live="polite"></div>
+          <p class="tiny">Overlapping windows can count the same gap many times. These counts measure data availability. They do not predict how many real events a device missed.</p>
+        </section>
+        <section id="checks" class="padded" role="tabpanel" aria-labelledby="checksTab" hidden></section>
+      </section>
+    </div>
+  </div>
+  <footer><span>Packet Loss Analyzer <span class="dot">/</span> Joseph W Samarneh</span><button class="text-btn" id="methodsBtn">How loss is calculated <i data-icon="book"></i></button></footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="dialog-head"><h2 id="guideTitle">Quick guide</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body help">
+    <h3>1. Start with a receiver log</h3>
+    <p>Use one row per received packet, in arrival order. The sender’s sequence number must advance by one per transmission. Export only a counter and optional stream and session labels. Rename sensitive labels before importing.</p>
+    <pre>stream,session,sequence
+Probe A,1,101
+Probe A,1,103
+Probe A,1,104</pre>
+    <p>Here, packet 102 is absent. Three distinct packets arrived out of four expected, so the estimate is 25%. If 102 later appears, the gap closes. Repeated arrivals count once.</p>
+    <button id="template" class="secondary"><i data-icon="download"></i>Download CSV template</button>
+    <h3>2. Separate different counters</h3>
+    <p>Use a stream column for multiple senders and a session column for restarts. A wrap is a counter returning to zero at a known limit. A restart needs a new session label. Wrap mode assumes each arrival is less than half a cycle away from the highest unwrapped value so far. A complete missed cycle is invisible. Avoid combining independent counters with the same labels.</p>
+    <h3>3. Read the timeline</h3>
+    <p>Choose a stream. Each orange bar counts missing sequence numbers in one interval. Bins adapt to the window width. The right edge is exclusive. Green marks indicate intervals with no gaps. Inspect a bar, click to zoom, or drag across a range. With the chart focused, use ← and → to inspect, Enter to zoom, and Escape to reset.</p>
+    <p>Each stream uses its own range. The first and last observed counters bound the estimate. Leading or trailing losses, sender skips and receiver logging errors cannot be distinguished from missing data by a sequence log alone.</p>
+    <h3>4. Interpret durations and windows</h3>
+    <p>For a fixed-rate sender, provide the nominal interval in milliseconds. A gap of 3 at 20 ms covers 60 ms of expected data. This is an estimate. The analyzer ignores timestamp columns. Leave the interval blank for variable-rate streams.</p>
+    <p>The window test counts intervals meeting your minimum. Try the equal-loss example at 8 of 10 and then 10 of 10. Dashboard totals and exports always cover the full run, even while zoomed.</p>
+    <h3>Files stay on this device</h3>
+    <p>The tool runs in this tab, without an account, telemetry or a server. Reload to clear the working log. Exports are separate files on your device. Import UTF-8 text up to 16 MiB, 200,000 rows, 64 columns and 256 stream/session pairs.</p>
+  </div>
+</dialog>
+<dialog id="examples" aria-labelledby="exTitle">
+  <div class="dialog-head"><h2 id="exTitle">Example logs</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body"><p>Open a synthetic log in place of the current run. Your source file stays unchanged.</p>
+    <div id="exampleChoices"></div>
+  </div>
+</dialog>
+<dialog id="importer" aria-labelledby="importTitle">
+  <div class="dialog-head"><h2 id="importTitle">Import a log</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body">
+    <div id="fileArea">
+      <p>Use a header row and one row per received packet in arrival order. Choose CSV, TSV or semicolon-delimited text.</p>
+      <div class="inputs" role="group" aria-label="Import method"><button aria-pressed="true" id="useFile">Choose file</button><button id="useText" aria-pressed="false">Paste rows</button></div>
+      <div id="pastePanel" hidden><label>Paste a header and rows<textarea id="pasted" spellcheck="false" rows="4" placeholder="stream,sequence&#10;Probe A,101&#10;Probe A,103"></textarea></label><button type="button" class="secondary" id="parseText">Preview rows</button></div>
+      <button id="drop" type="button"><i data-icon="upload"></i><strong id="dropName">Choose a file or drop it here</strong><span>UTF-8 · 16 MiB maximum · Up to 200,000 rows</span></button>
+      <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+      <div class="flex"><button class="text-btn" id="getCSV"><i data-icon="download"></i>CSV template</button>
+        <label class="line">Separator<select id="sep"><option value="auto">Automatic</option><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label></div>
+    </div>
+    <div id="mapPanel" hidden>
+      <div id="preview"></div>
+      <div class="pair">
+        <label>Sequence number<select id="seq"></select></label>
+        <label>Stream<select id="stream"></select></label>
+        <label>Session<select id="session"></select></label>
+        <label>Counter rollover<select id="bits"><option value="0">No wrap</option><option value="8">8-bit · 255 → 0</option><option value="16">16-bit · 65,535 → 0</option><option value="24">24-bit</option><option value="32">32-bit</option></select></label>
+      </div>
+      <label>Packet interval in ms (optional)<input type="number" id="interval" step="any" min="0.001" max="86400000" placeholder="Leave blank to use packet offsets"></label>
+      <p class="tiny">Use a +1 counter. Give each restart a separate session. Only enter an interval if every stream uses that fixed rate. All other columns are ignored.</p>
+    </div>
+    <div class="error" id="importError" role="alert" hidden></div>
+    <div class="dialog-actions"><button class="secondary" id="cancelImport">Cancel</button><button class="dark" id="apply" disabled>Analyze log</button></div>
+  </div>
+</dialog>
+<dialog id="exporter" aria-labelledby="exportTitle">
+  <div class="dialog-head"><h2 id="exportTitle">Export results</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body">
+    <p>Exports use stream IDs such as S1. File names and imported labels are omitted. Review sequence numbers and statistics before sharing.</p>
+    <button data-save="report" class="choice"><i data-icon="file"></i><span><strong>Printable report</strong>Offline HTML · Selected stream and comparison</span><i data-icon="download"></i></button>
+    <button data-save="summary" class="choice"><i data-icon="table"></i><span><strong>Stream summary</strong>CSV · All streams and window test results</span><i data-icon="download"></i></button>
+    <button data-save="gaps" class="choice"><i data-icon="layers"></i><span><strong>Burst log</strong>CSV · Every missing range in all streams</span><i data-icon="download"></i></button>
+    <button data-save="sample" id="saveSample" class="choice"><i data-icon="book"></i><span><strong>Example data</strong>CSV · Synthetic rows for practice</span><i data-icon="download"></i></button>
+    <p id="exportNote" class="tiny"></p>
+  </div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<script>
+@@analyzer.js@@
+@@examples.js@@
+@@ui.js@@
+</script>
+</body>
+</html>

@@ -1,0 +1,3244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11252b">
+<meta name="author" content="Joseph W Samarneh">
+<meta name="description" content="Explore packet loss in CSV logs from sensors and IoT devices. Compare streams, inspect missing sequence numbers and test window coverage offline.">
+<title>Packet Loss Analyzer · Joseph W Samarneh</title>
+<style>
+:root {
+  --bg: #f3f6f6;
+  --ink: #13292f;
+  --muted: #54696f;
+  --line: #dce4e5;
+  --faint: #edf2f2;
+  --paper: #fff;
+  --green: #00695d;
+  --accent: #81e6c6;
+  --rust: #b33d15;
+  --coral: #ed7140;
+  --mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font:
+    15px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Arial,
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+pre {
+  margin: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+[hidden] {
+  display: none !important;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 0 15px;
+  min-height: 39px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  transition: background 0.13s;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.43;
+}
+button svg,
+i[data-icon] {
+  flex: none;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #2589b6;
+  outline-offset: 3px;
+}
+svg {
+  display: block;
+}
+i[data-icon] {
+  display: inline-block;
+  line-height: 0;
+}
+h1,
+h2,
+h3,
+strong {
+  font-weight: 650;
+}
+h1 {
+  font-size: 19px;
+  letter-spacing: -0.55px;
+}
+h2 {
+  font-size: 28px;
+  letter-spacing: -0.8px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+h3 {
+  font-size: 16px;
+  letter-spacing: -0.32px;
+  line-height: 1.4;
+}
+p {
+  color: var(--muted);
+  line-height: 1.58;
+  font-size: 14px;
+}
+.shell {
+  max-width: 1320px;
+  padding: 0 44px;
+  margin: auto;
+  width: 100%;
+}
+.bar {
+  background: #11252b;
+  color: white;
+}
+.bar-inner,
+.identity,
+.titlebar,
+.actions,
+.flex,
+.local,
+.run,
+.meta,
+footer,
+.dialog-head,
+.dialog-actions,
+.chart-foot,
+.legend,
+.zoom,
+.tabs,
+#testForm,
+.line {
+  display: flex;
+  align-items: center;
+}
+.bar-inner {
+  height: 70px;
+  gap: 16px;
+}
+.identity {
+  gap: 12px;
+  margin-right: auto;
+}
+.identity svg {
+  color: var(--accent);
+  width: 32px;
+}
+.version {
+  font: 11px var(--mono);
+  color: #c6d5d5;
+  border: 1px solid #496168;
+  padding: 4px 6px;
+  border-radius: 5px;
+}
+.local {
+  gap: 6px;
+  font-size: 13px;
+  color: #c1d3d3;
+  border-right: 1px solid #3a5056;
+  padding-right: 20px;
+}
+.local i {
+  color: var(--accent);
+}
+.top-link {
+  padding: 0 6px;
+}
+.top-link:hover {
+  background: #253d44;
+}
+.primary {
+  background: var(--accent);
+  color: #0b302a;
+}
+.primary:hover {
+  background: #a1f2d9;
+}
+.secondary,
+.zoom button,
+.close,
+.pagebuttons button {
+  background: white;
+  border-color: #cfdadc;
+}
+.secondary:hover,
+.zoom button:enabled:hover,
+.close:hover,
+.pagebuttons button:enabled:hover {
+  background: #f1f7f6;
+}
+.dark {
+  background: #162e35;
+  color: white;
+}
+.dark:hover:enabled {
+  background: #29464d;
+}
+.text-btn {
+  min-height: 30px;
+  padding: 0;
+  color: var(--green);
+  font-size: 13px;
+}
+.text-btn:hover {
+  text-decoration: underline;
+}
+.text-btn svg {
+  width: 16px;
+}
+.titlebar,
+.flex,
+.dialog-head,
+.chart-foot,
+footer {
+  justify-content: space-between;
+  gap: 12px;
+}
+.titlebar {
+  padding: 30px 0 24px;
+}
+.run {
+  gap: 12px;
+}
+#sourceTag,
+.badge {
+  background: #ecf2f2;
+  color: #455c62;
+  font-size: 12px;
+  padding: 3px 8px;
+  font-weight: 600;
+  border-radius: 5px;
+  display: inline-block;
+  vertical-align: 2px;
+}
+#sourceTag {
+  background: #e6effc;
+  color: #335f9f;
+  line-height: 1.35;
+  letter-spacing: 0.1px;
+}
+#sourceTag.loaded {
+  background: #ddf3eb;
+  color: var(--green);
+}
+.meta {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 7px;
+}
+.meta > span + span:before {
+  content: '·';
+  margin-right: 10px;
+  color: #789093;
+}
+.actions {
+  gap: 10px;
+}
+.actions i:last-child svg {
+  width: 15px;
+}
+.muted {
+  color: var(--muted);
+}
+.tiny {
+  font-size: 12px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+aside,
+.analysis {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 2px 4px #12343204;
+  min-width: 0;
+}
+.streams {
+  padding: 19px 13px 13px;
+}
+.streams > .flex {
+  padding: 0 7px 14px;
+}
+h3 .badge {
+  margin-left: 3px;
+}
+#streamList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 463px;
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
+  scrollbar-width: thin;
+}
+.stream {
+  min-width: 0;
+  min-height: auto;
+  display: block;
+  padding: 13px 14px 12px;
+  border: 1px solid #e0e7e8;
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.3;
+  font-weight: 400;
+  flex-shrink: 0;
+}
+.stream:hover {
+  background: #f6faf9;
+  border-color: #9bc7be;
+}
+.stream[aria-pressed='true'] {
+  background: #e9f8f3;
+  border-color: #188a76;
+  box-shadow: inset 0 0 0 0.5px #188a76;
+}
+.s-name {
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.s-pct {
+  font-weight: 650;
+  color: #254449;
+  flex: none;
+}
+.stream[aria-pressed='true'] .s-pct,
+.stream[aria-pressed='true'] .s-name {
+  color: #005f50;
+}
+.s-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.s-graph {
+  height: 24px;
+  width: 100%;
+}
+.details {
+  padding: 18px 20px 14px;
+}
+dl {
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 15px 0;
+}
+dl > div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 11px 0;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.details .text-btn {
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  padding-bottom: 1px;
+  width: 100%;
+  justify-content: flex-start;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 21px 0;
+}
+.metric {
+  padding: 0 21px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex-direction: column;
+  min-width: 0;
+}
+.metric + .metric {
+  border-left: 1px solid var(--line);
+}
+.metric > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.metric > span svg {
+  width: 16px;
+  height: 16px;
+}
+.metric strong {
+  margin: 7px 0 2px;
+  font-size: 32px;
+  letter-spacing: -1.1px;
+  font-weight: 620;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.metric strong.long {
+  font-size: 22px;
+  line-height: 1.7;
+  letter-spacing: -0.6px;
+}
+.metric:first-child strong,
+.metric:first-child i {
+  color: var(--rust);
+}
+.metric small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.timepanel {
+  padding: 19px 23px 16px;
+}
+.chart-head h3 {
+  font-size: 17px;
+}
+#chartLabel {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#chartLabel strong {
+  color: var(--green);
+}
+.zoom {
+  gap: 4px;
+  flex: none;
+}
+.zoom button,
+.close,
+.pagebuttons button {
+  min-height: 31px;
+  height: 31px;
+  width: 31px;
+  padding: 0;
+  border-radius: 7px;
+}
+.zoom #reset {
+  min-width: 53px;
+  width: auto;
+  font-size: 12px;
+  padding: 0 8px;
+}
+#timeline {
+  height: 217px;
+  position: relative;
+  margin-top: 14px;
+}
+#graph,
+#graph svg {
+  width: 100%;
+  height: 100%;
+}
+#plot {
+  position: absolute;
+  inset: 13px 14px 31px 42px;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+#cursor,
+#selection {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #145d5320;
+  border: 1px solid #0954496b;
+}
+#selection {
+  background: #289e8938;
+}
+#tip {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  top: 3px;
+  background: #10272eed;
+  color: white;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+  padding: 9px 13px;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #10272e20;
+  max-width: 100%;
+  white-space: pre-line;
+}
+.chart-foot {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.legend {
+  gap: 18px;
+}
+.legend b {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--coral);
+}
+.legend span + span b {
+  background: #289785;
+}
+#chartHelp {
+  font-size: 12px;
+}
+.lower {
+  overflow: hidden;
+}
+.tabs {
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 21px;
+}
+.tabs button {
+  padding: 0;
+  border-radius: 0;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  min-height: 53px;
+  margin-bottom: -1px;
+  padding-top: 3px;
+}
+.tabs button[aria-selected='true'] {
+  color: var(--green);
+  border-bottom: 3px solid #0d8973;
+}
+.tabs button[aria-selected='true'] .badge {
+  background: #dff4ed;
+  color: var(--green);
+}
+.tabs button:focus-visible {
+  outline-offset: -4px;
+}
+.tabs button:hover {
+  color: var(--green);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.45;
+}
+th,
+td {
+  border-bottom: 1px solid var(--faint);
+  padding: 11px 12px;
+  white-space: nowrap;
+}
+th {
+  background: #f8fafa;
+  font-weight: 550;
+  font-size: 12px;
+  color: var(--muted);
+  height: 40px;
+}
+th button {
+  padding: 0;
+  font-size: 12px;
+  min-height: 24px;
+  font-weight: 550;
+}
+th button:hover {
+  color: var(--green);
+}
+td:first-child,
+th:first-child {
+  padding-left: 22px;
+}
+td:last-child,
+th:last-child {
+  padding-right: 22px;
+  text-align: right;
+}
+td code {
+  font: 12px var(--mono);
+}
+#burstTable,
+.scroll,
+#preview {
+  overflow-x: auto;
+}
+#burstTable th {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+#burstTable tbody tr:hover {
+  background: #f6faf9;
+}
+#burstTable .text-btn {
+  min-height: 22px;
+  font-size: 12px;
+  gap: 5px;
+}
+.burst-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.burst-value span {
+  min-width: 23px;
+  text-align: right;
+}
+.burst-value i {
+  border-radius: 4px;
+  height: 6px;
+  background: #f28158;
+  display: block;
+}
+#paging {
+  padding: 11px 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#paging:empty {
+  display: none;
+}
+.pagebuttons {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pagebuttons span {
+  margin-right: 6px;
+}
+.empty {
+  padding: 29px 22px;
+  text-align: center;
+  color: var(--muted);
+}
+#testForm {
+  align-items: flex-end;
+  gap: 14px;
+  margin: 16px 0 18px;
+  flex-wrap: wrap;
+}
+#testForm label {
+  max-width: 160px;
+}
+#testForm button {
+  min-height: 40px;
+}
+#windowResults {
+  overflow: auto;
+  margin-bottom: 12px;
+}
+#windowResults table,
+#preview table {
+  width: 100%;
+}
+#windowResults td:first-child,
+#windowResults th:first-child,
+#preview td:first-child,
+#preview th:first-child {
+  padding-left: 10px;
+  text-align: left;
+}
+#windowResults td:last-child,
+#windowResults th:last-child {
+  padding-right: 10px;
+}
+#windowResults tr.active {
+  background: #ebf9f5;
+}
+.padded {
+  padding: 20px 22px;
+}
+.padded h3 {
+  margin: 12px 0;
+}
+#checks dl {
+  max-width: 430px;
+}
+#checks p + p {
+  margin-top: 7px;
+}
+footer {
+  margin: 24px 0 30px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dot {
+  color: #90a4a4;
+  margin: 0 7px;
+}
+dialog {
+  color: var(--ink);
+  border: none;
+  border-radius: 16px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  width: min(535px, 94vw);
+  padding: 0;
+  box-shadow: 0 20px 90px #061d2733;
+  scrollbar-width: thin;
+}
+dialog::backdrop {
+  background: #071f29a3;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.dialog-head {
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+  padding: 17px 23px;
+}
+.dialog-head h2 {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+.dialog-body {
+  padding: 20px 23px 23px;
+}
+.dialog-actions {
+  margin-top: 18px;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.dialog-body p {
+  margin-bottom: 14px;
+}
+.dialog-body .tiny {
+  margin: 12px 0 0;
+}
+.help h3 {
+  margin: 18px 0 6px;
+}
+.help h3:first-child {
+  margin-top: 0;
+}
+pre {
+  background: #10292f;
+  color: #c7f9ed;
+  font: 13px/1.6 var(--mono);
+  padding: 15px 19px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.choice {
+  width: 100%;
+  white-space: normal;
+  justify-content: flex-start;
+  gap: 14px;
+  text-align: left;
+  padding: 14px 16px;
+  margin-top: 10px;
+  border-color: var(--line);
+  border-radius: 10px;
+  color: var(--green);
+}
+.choice span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  flex: 1;
+}
+.choice span strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 620;
+}
+.choice:hover {
+  background: #f1f9f8;
+}
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  display: block;
+  border-radius: 7px;
+  border: 1px solid #bdccce;
+  background: white;
+  font-size: 14px;
+  padding: 7px 10px;
+  height: 40px;
+  font-weight: 400;
+  margin-top: 6px;
+}
+.line {
+  gap: 7px;
+  font-weight: 500;
+}
+.line select {
+  width: auto;
+  padding: 4px;
+  font-size: 13px;
+  height: 32px;
+  margin: 0;
+}
+#drop {
+  background: #f1faf7;
+  color: var(--green);
+  flex-direction: column;
+  border: 1.5px dashed #6caea1;
+  padding: 20px 14px;
+  width: 100%;
+  margin-bottom: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#drop.drag,
+#drop:hover {
+  background: #e0f6ef;
+  border-color: var(--green);
+}
+#drop span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+#dropName {
+  max-width: 100%;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+#preview {
+  margin: 13px 0 6px;
+}
+#preview td,
+#preview th {
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 5px 10px;
+  height: auto;
+  max-width: 158px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.error,
+#advisory {
+  background: #fff3e6;
+  border: 1px solid #f6dcc1;
+  border-radius: 9px;
+  padding: 11px 14px;
+  color: #853408;
+  font-size: 13px;
+}
+.error {
+  margin: 14px 0;
+}
+#notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  box-shadow: 0 6px 26px #0002;
+  padding: 12px 19px;
+  font-size: 14px;
+  color: white;
+  background: #102c31;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.inputs {
+  display: flex;
+  gap: 4px;
+  background: #eef3f3;
+  border-radius: 8px;
+  padding: 4px;
+  margin: 0 0 13px;
+}
+.inputs button {
+  min-height: 31px;
+  flex: 1;
+  color: var(--muted);
+  padding: 0 9px;
+  font-size: 13px;
+}
+.inputs button[aria-pressed='true'] {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 3px #133a3e19;
+}
+#pasted {
+  font: 13px/1.5 var(--mono);
+  height: 100px;
+  resize: vertical;
+  white-space: pre;
+}
+#parseText {
+  min-height: 30px;
+  font-size: 13px;
+  margin: 8px 0 12px;
+}
+.distribution {
+  padding: 18px 20px;
+}
+.distlist {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 15px;
+}
+.distlist div {
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: 49px 1fr minmax(22px, auto);
+  align-items: center;
+  gap: 11px;
+}
+.distlist div span {
+  color: var(--muted);
+}
+.distlist div strong {
+  text-align: right;
+}
+.distlist div i {
+  height: 7px;
+  background: var(--faint);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.distlist div b {
+  height: 100%;
+  display: block;
+  background: #249884;
+  border-radius: 6px;
+}
+#distribution p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+#distribution p strong {
+  color: var(--ink);
+}
+#distribution p:first-child {
+  margin-top: 12px;
+}
+.s-meta {
+  display: block;
+}
+.mobile-est {
+  display: none;
+}
+@media (min-width: 1500px) {
+  .titlebar {
+    padding: 37px 0 28px;
+  }
+  #timeline {
+    height: 245px;
+  }
+}
+@media (max-width: 1100px) {
+  .shell {
+    padding: 0 26px;
+  }
+  .grid {
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 15px;
+  }
+  .metric {
+    padding: 0 14px;
+  }
+  .metric strong {
+    font-size: 27px;
+  }
+  .metric > span {
+    gap: 5px;
+  }
+  .metric small {
+    font-size: 11px;
+  }
+  .timepanel {
+    padding: 18px;
+  }
+  .s-name,
+  .s-pct {
+    font-size: 13px;
+  }
+  .stream {
+    padding: 11px;
+  }
+  .details {
+    padding: 16px;
+  }
+  .s-meta {
+    font-size: 11px;
+  }
+  .chart-head {
+    align-items: flex-start;
+  }
+  .chart-foot {
+    gap: 7px;
+  }
+}
+@media (max-width: 920px) {
+  .distribution {
+    display: none;
+  }
+  .grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .analysis,
+  aside {
+    width: 100%;
+    gap: 14px;
+  }
+  #streamList {
+    flex-direction: row;
+    padding: 4px 4px 7px;
+    max-height: none;
+  }
+  .stream {
+    flex: 1 0 188px;
+  }
+  .stream:only-child .s-graph {
+    display: none;
+  }
+  .stream:only-child .s-meta {
+    margin-bottom: 0;
+  }
+  .streams > .flex {
+    padding: 0 2px 9px;
+  }
+  .streams {
+    padding: 13px 15px 11px;
+  }
+  .details {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: none;
+    box-shadow: none;
+    border: 0;
+    padding: 0 2px;
+  }
+  .details h3,
+  .details dl > div:not(:first-child) {
+    display: none;
+  }
+  .details .text-btn {
+    width: auto;
+    border: 0;
+    padding: 0;
+    min-height: 22px;
+  }
+  .details dl,
+  .details dl > div {
+    margin: 0;
+  }
+  .details dl > div {
+    gap: 6px;
+  }
+  .bar-inner {
+    gap: 10px;
+  }
+  .local {
+    display: none;
+  }
+  .titlebar {
+    padding: 21px 0;
+  }
+  .metric {
+    padding: 0 18px;
+  }
+  .metric small {
+    font-size: 12px;
+  }
+  .actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 690px) {
+  .shell {
+    padding: 0 14px;
+  }
+  .bar-inner {
+    height: 60px;
+    gap: 6px;
+  }
+  .identity {
+    gap: 8px;
+  }
+  .identity svg {
+    width: 25px;
+  }
+  h1 {
+    font-size: 16px;
+    letter-spacing: -0.5px;
+  }
+  .version,
+  .top-link span {
+    display: none;
+  }
+  .top-link {
+    width: 32px;
+  }
+  .primary {
+    font-size: 13px;
+    min-height: 35px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .primary svg {
+    width: 15px;
+  }
+  h2 {
+    font-size: 23px;
+  }
+  .titlebar {
+    padding: 19px 0 14px;
+    flex-wrap: wrap;
+    gap: 13px;
+  }
+  .meta {
+    font-size: 12px;
+    gap: 3px 7px;
+  }
+  .meta > span + span:before {
+    margin-right: 7px;
+  }
+  .actions {
+    width: 100%;
+    gap: 9px;
+  }
+  .actions button {
+    flex: 1;
+    min-height: 35px;
+    font-size: 13px;
+  }
+  .streams {
+    padding: 11px;
+  }
+  .stream {
+    flex: 1 0 164px;
+  }
+  .stream .flex {
+    gap: 7px;
+  }
+  .s-meta {
+    margin: 4px 0 6px;
+  }
+  .s-graph {
+    height: 16px;
+  }
+  .streams > .flex h3 {
+    font-size: 14px;
+  }
+  .grid,
+  aside,
+  .analysis {
+    gap: 11px;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+    padding: 0 13px;
+  }
+  .metric {
+    padding: 12px 10px 11px 4px;
+  }
+  .metric:nth-child(even) {
+    padding-left: 16px;
+    border-left: 1px solid var(--faint);
+  }
+  .metric:nth-child(odd) {
+    border-left: 0;
+  }
+  .metric:nth-child(n + 3) {
+    border-top: 1px solid var(--faint);
+  }
+  .metric strong {
+    font-size: 25px;
+    margin: 4px 0 1px;
+  }
+  .metric small {
+    font-size: 11px;
+  }
+  .metric > span {
+    font-size: 12px;
+  }
+  .metric strong.long {
+    font-size: 18px;
+    line-height: 1.6;
+  }
+  .timepanel {
+    padding: 15px 12px;
+  }
+  .chart-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+  #timeline {
+    height: 176px;
+    margin-top: 5px;
+  }
+  .chart-foot {
+    font-size: 11px;
+  }
+  #chartLabel {
+    font-size: 12px;
+  }
+  .zoom {
+    gap: 6px;
+  }
+  .zoom button {
+    width: 36px;
+  }
+  #chartHelp {
+    display: none;
+  }
+  .legend {
+    gap: 13px;
+  }
+  .tabs {
+    gap: 17px;
+    padding: 0 13px;
+    overflow: auto;
+  }
+  .tabs button {
+    font-size: 13px;
+    min-height: 45px;
+    gap: 5px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+  td:first-child,
+  th:first-child {
+    padding-left: 13px;
+  }
+  td:last-child,
+  th:last-child {
+    padding-right: 13px;
+  }
+  th,
+  td {
+    padding: 10px 8px;
+  }
+  .padded {
+    padding: 15px;
+  }
+  #paging {
+    padding: 11px 13px;
+    gap: 4px;
+  }
+  #testForm {
+    gap: 10px;
+  }
+  #testForm label {
+    flex: 1 1 110px;
+  }
+  footer {
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 18px;
+  }
+  .mobile-est {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    padding-top: 3px;
+  }
+  .when,
+  .burst-value i {
+    display: none;
+  }
+  .burst-value span {
+    min-width: 0;
+  }
+  #burstTable .text-btn {
+    font-size: 0;
+    gap: 0;
+    width: 28px;
+    min-height: 32px;
+  }
+  #burstTable .text-btn svg {
+    width: 17px;
+  }
+  #burstTable td code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: block;
+  }
+  #burstTable td:first-child {
+    white-space: normal;
+    min-width: 90px;
+  }
+  #burstTable td:last-child,
+  #burstTable th:last-child {
+    padding-left: 4px;
+  }
+  .dialog-head,
+  .dialog-body {
+    padding: 16px;
+  }
+  .dialog-body p {
+    font-size: 13px;
+  }
+  .pair {
+    gap: 12px;
+  }
+  .choice {
+    padding: 10px;
+  }
+  .line {
+    font-size: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .shell {
+    padding: 0 10px;
+  }
+  .identity svg {
+    width: 20px;
+  }
+  h1 {
+    font-size: 14px;
+  }
+  .identity {
+    gap: 6px;
+  }
+  .tabs {
+    gap: 12px;
+  }
+  .tabs button {
+    font-size: 12px;
+  }
+  .primary i {
+    display: none;
+  }
+  .metric small {
+    font-size: 10.5px;
+  }
+  .details .text-btn,
+  .details dl {
+    font-size: 12px;
+  }
+  .line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .zoom button {
+    width: 31px;
+  }
+  .metric strong.long {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<header class="bar"><div class="shell bar-inner">
+  <div class="identity"><svg viewBox="0 0 38 32" width="38" height="32" aria-hidden="true" fill="currentColor"><path d="M1 12h5v10H1zm8-7h5v22H9zm16 2h5v18h-5zm8 6h5v7h-5z"/><path d="M17 1h5v11h-5zm0 19h5v11h-5z" fill="#ff976e"/></svg>
+    <h1>Packet Loss Analyzer</h1><span class="version">v1.0</span></div>
+  <span class="local"><i data-icon="shield"></i>Local only</span>
+  <button type="button" id="guideBtn" class="top-link" aria-label="Quick guide"><i data-icon="book"></i><span>Guide</span></button>
+  <button type="button" id="importBtn" class="primary"><i data-icon="upload"></i>Import CSV</button>
+</div></header>
+<main class="shell">
+  <noscript>Open this file in a browser with JavaScript enabled to analyze a log.</noscript>
+  <section class="titlebar" aria-label="Current log">
+    <div class="heading">
+      <div class="run"><h2 id="runName">Field sensor trial</h2><span id="sourceTag">Example</span></div>
+      <div class="meta" id="runInfo"></div>
+    </div>
+    <div class="actions">
+      <button id="examplesBtn" class="secondary"><i data-icon="layers"></i>Examples<i data-icon="down"></i></button>
+      <button id="exportBtn" class="dark"><i data-icon="download"></i>Export<i data-icon="down"></i></button>
+    </div>
+  </section>
+  <div class="grid">
+    <aside>
+      <section class="panel streams">
+        <div class="flex"><h3>Streams <span id="streamCount" class="badge"></span></h3><span class="muted tiny">Loss %</span></div>
+        <div id="streamList" role="group" aria-label="Select a stream"></div>
+      </section>
+      <section class="panel details">
+        <h3>Log details</h3><dl id="logInfo"></dl>
+        <button id="settingsBtn" class="text-btn"><i data-icon="sliders"></i>Analysis settings</button>
+      </section>
+      <section class="panel distribution" aria-label="Burst size distribution">
+        <h3>Burst lengths</h3>
+        <div id="distribution"></div>
+      </section>
+    </aside>
+    <div class="analysis">
+      <div id="advisory" role="status" hidden></div>
+      <section class="panel metrics" id="metrics" aria-label="Selected stream"></section>
+      <section class="panel timepanel">
+        <div class="chart-head flex">
+          <div><h3>Loss timeline</h3><div id="chartLabel" aria-live="polite"></div></div>
+          <div class="zoom">
+            <button id="panLeft" aria-label="Pan left" title="Pan left"><i data-icon="left"></i></button>
+            <button id="zoomOut" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+            <button id="zoomIn" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+            <button id="panRight" aria-label="Pan right" title="Pan right"><i data-icon="right"></i></button>
+            <button id="reset">Reset</button>
+          </div>
+        </div>
+        <div id="timeline">
+          <div id="graph"></div>
+          <div id="plot" tabindex="0" role="slider" aria-label="Inspect timeline buckets" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1" aria-describedby="chartHelp">
+            <div id="cursor" hidden></div><div id="selection" hidden></div><div id="tip" hidden></div>
+          </div>
+        </div>
+        <div class="chart-foot"><div class="legend"><span><b></b>Missing packets</span><span><b></b>No loss</span></div>
+          <span id="chartHelp">Drag to zoom · Arrow keys to inspect</span></div>
+      </section>
+      <section class="panel lower">
+        <div class="tabs" role="tablist" aria-label="Stream details">
+          <button id="burstTab" role="tab" aria-selected="true" aria-controls="bursts">Loss bursts <span class="badge" id="gapCount"></span></button>
+          <button id="windowsTab" role="tab" aria-selected="false" aria-controls="windows">Window test</button>
+          <button id="checksTab" role="tab" aria-selected="false" aria-controls="checks">Data checks</button>
+        </div>
+        <section id="bursts" role="tabpanel" aria-labelledby="burstTab">
+          <div id="burstTable"></div><div id="paging" class="flex"></div>
+        </section>
+        <section id="windows" class="padded" role="tabpanel" aria-labelledby="windowsTab" hidden>
+          <p>How many overlapping windows contain enough packets? Each window advances one packet across the full stream.</p>
+          <form id="testForm">
+            <label>Window size<input type="number" min="1" max="1000000" id="widthInput" value="10" required></label>
+            <label>Required packets<input type="number" min="1" max="1000000" id="requiredInput" value="8" required></label>
+            <button type="submit" class="dark">Run test</button>
+          </form>
+          <div id="testError" class="error" role="alert" hidden></div>
+          <div id="windowResults" aria-live="polite"></div>
+          <p class="tiny">Overlapping windows can count the same gap many times. These counts measure data availability. They do not predict how many real events a device missed.</p>
+        </section>
+        <section id="checks" class="padded" role="tabpanel" aria-labelledby="checksTab" hidden></section>
+      </section>
+    </div>
+  </div>
+  <footer><span>Packet Loss Analyzer <span class="dot">/</span> Joseph W Samarneh</span><button class="text-btn" id="methodsBtn">How loss is calculated <i data-icon="book"></i></button></footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="dialog-head"><h2 id="guideTitle">Quick guide</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body help">
+    <h3>1. Start with a receiver log</h3>
+    <p>Use one row per received packet, in arrival order. The sender’s sequence number must advance by one per transmission. Export only a counter and optional stream and session labels. Rename sensitive labels before importing.</p>
+    <pre>stream,session,sequence
+Probe A,1,101
+Probe A,1,103
+Probe A,1,104</pre>
+    <p>Here, packet 102 is absent. Three distinct packets arrived out of four expected, so the estimate is 25%. If 102 later appears, the gap closes. Repeated arrivals count once.</p>
+    <button id="template" class="secondary"><i data-icon="download"></i>Download CSV template</button>
+    <h3>2. Separate different counters</h3>
+    <p>Use a stream column for multiple senders and a session column for restarts. A wrap is a counter returning to zero at a known limit. A restart needs a new session label. Wrap mode assumes each arrival is less than half a cycle away from the highest unwrapped value so far. A complete missed cycle is invisible. Avoid combining independent counters with the same labels.</p>
+    <h3>3. Read the timeline</h3>
+    <p>Choose a stream. Each orange bar counts missing sequence numbers in one interval. Bins adapt to the window width. The right edge is exclusive. Green marks indicate intervals with no gaps. Inspect a bar, click to zoom, or drag across a range. With the chart focused, use ← and → to inspect, Enter to zoom, and Escape to reset.</p>
+    <p>Each stream uses its own range. The first and last observed counters bound the estimate. Leading or trailing losses, sender skips and receiver logging errors cannot be distinguished from missing data by a sequence log alone.</p>
+    <h3>4. Interpret durations and windows</h3>
+    <p>For a fixed-rate sender, provide the nominal interval in milliseconds. A gap of 3 at 20 ms covers 60 ms of expected data. This is an estimate. The analyzer ignores timestamp columns. Leave the interval blank for variable-rate streams.</p>
+    <p>The window test counts intervals meeting your minimum. Try the equal-loss example at 8 of 10 and then 10 of 10. Dashboard totals and exports always cover the full run, even while zoomed.</p>
+    <h3>Files stay on this device</h3>
+    <p>The tool runs in this tab, without an account, telemetry or a server. Reload to clear the working log. Exports are separate files on your device. Import UTF-8 text up to 16 MiB, 200,000 rows, 64 columns and 256 stream/session pairs.</p>
+  </div>
+</dialog>
+<dialog id="examples" aria-labelledby="exTitle">
+  <div class="dialog-head"><h2 id="exTitle">Example logs</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body"><p>Open a synthetic log in place of the current run. Your source file stays unchanged.</p>
+    <div id="exampleChoices"></div>
+  </div>
+</dialog>
+<dialog id="importer" aria-labelledby="importTitle">
+  <div class="dialog-head"><h2 id="importTitle">Import a log</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body">
+    <div id="fileArea">
+      <p>Use a header row and one row per received packet in arrival order. Choose CSV, TSV or semicolon-delimited text.</p>
+      <div class="inputs" role="group" aria-label="Import method"><button aria-pressed="true" id="useFile">Choose file</button><button id="useText" aria-pressed="false">Paste rows</button></div>
+      <div id="pastePanel" hidden><label>Paste a header and rows<textarea id="pasted" spellcheck="false" rows="4" placeholder="stream,sequence&#10;Probe A,101&#10;Probe A,103"></textarea></label><button type="button" class="secondary" id="parseText">Preview rows</button></div>
+      <button id="drop" type="button"><i data-icon="upload"></i><strong id="dropName">Choose a file or drop it here</strong><span>UTF-8 · 16 MiB maximum · Up to 200,000 rows</span></button>
+      <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+      <div class="flex"><button class="text-btn" id="getCSV"><i data-icon="download"></i>CSV template</button>
+        <label class="line">Separator<select id="sep"><option value="auto">Automatic</option><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label></div>
+    </div>
+    <div id="mapPanel" hidden>
+      <div id="preview"></div>
+      <div class="pair">
+        <label>Sequence number<select id="seq"></select></label>
+        <label>Stream<select id="stream"></select></label>
+        <label>Session<select id="session"></select></label>
+        <label>Counter rollover<select id="bits"><option value="0">No wrap</option><option value="8">8-bit · 255 → 0</option><option value="16">16-bit · 65,535 → 0</option><option value="24">24-bit</option><option value="32">32-bit</option></select></label>
+      </div>
+      <label>Packet interval in ms (optional)<input type="number" id="interval" step="any" min="0.001" max="86400000" placeholder="Leave blank to use packet offsets"></label>
+      <p class="tiny">Use a +1 counter. Give each restart a separate session. Only enter an interval if every stream uses that fixed rate. All other columns are ignored.</p>
+    </div>
+    <div class="error" id="importError" role="alert" hidden></div>
+    <div class="dialog-actions"><button class="secondary" id="cancelImport">Cancel</button><button class="dark" id="apply" disabled>Analyze log</button></div>
+  </div>
+</dialog>
+<dialog id="exporter" aria-labelledby="exportTitle">
+  <div class="dialog-head"><h2 id="exportTitle">Export results</h2><button class="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dialog-body">
+    <p>Exports use stream IDs such as S1. File names and imported labels are omitted. Review sequence numbers and statistics before sharing.</p>
+    <button data-save="report" class="choice"><i data-icon="file"></i><span><strong>Printable report</strong>Offline HTML · Selected stream and comparison</span><i data-icon="download"></i></button>
+    <button data-save="summary" class="choice"><i data-icon="table"></i><span><strong>Stream summary</strong>CSV · All streams and window test results</span><i data-icon="download"></i></button>
+    <button data-save="gaps" class="choice"><i data-icon="layers"></i><span><strong>Burst log</strong>CSV · Every missing range in all streams</span><i data-icon="download"></i></button>
+    <button data-save="sample" id="saveSample" class="choice"><i data-icon="book"></i><span><strong>Example data</strong>CSV · Synthetic rows for practice</span><i data-icon="download"></i></button>
+    <p id="exportNote" class="tiny"></p>
+  </div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<script>
+/* Packet Loss Analyzer • numeric core and CSV import. No browser APIs required. */
+const PacketAnalysis = (() => {
+  'use strict';
+  const LIMITS = { rows: 200000, bytes: 16 * 1024 * 1024, groups: 256, columns: 64 };
+  const bitsAllowed = [0, 8, 16, 24, 32];
+  const fail = (msg) => {
+    throw new Error(msg);
+  };
+  const mod = (n, m) => ((n % m) + m) % m;
+  function delimiter(text) {
+    const counts = { ',': 0, '\t': 0, ';': 0 };
+    let quoted = false;
+    for (const ch of text.trimStart()) {
+      if (ch === '"') quoted = !quoted;
+      if (!quoted && /[\r\n]/.test(ch)) break;
+      if (!quoted && Object.hasOwn(counts, ch)) counts[ch]++;
+    }
+    return Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  }
+
+  // Read records in file order. Quoted separators, doubled quotes and CRLF are allowed.
+  function parseCSV(raw, sep = 'auto') {
+    if (typeof raw !== 'string' || !raw.trim()) fail('Choose a nonempty log with a header row.');
+    if (raw.length > LIMITS.bytes || new TextEncoder().encode(raw).length > LIMITS.bytes)
+      fail('File exceeds 16 MiB. Split it into smaller runs.');
+    if (raw.includes('\0')) fail('Save your data as a UTF-8 delimited text file.');
+    const text = raw.replace(/^\uFEFF/, '');
+    const delim = sep === 'auto' ? delimiter(text) : sep;
+    if (![',', ';', '\t'].includes(delim)) fail('Unknown delimiter.');
+    const records = [];
+    let field = '',
+      row = [],
+      inQuotes = false,
+      closed = false;
+    const cell = () => {
+      if (row.length >= LIMITS.columns) fail('A record has more than 64 fields.');
+      row.push(field.trim());
+      field = '';
+      closed = false;
+    };
+    const end = () => {
+      cell();
+      if (row.length > 1 || row[0] !== '') records.push(row);
+      if (records.length > LIMITS.rows + 1) fail('This log exceeds 200,000 data rows.');
+      row = [];
+    };
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch !== '"') field += ch;
+        else if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+          closed = true;
+        }
+      } else if (ch === delim) cell();
+      else if (ch === '\r' || ch === '\n') {
+        end();
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+      } else if (closed) {
+        if (!/\s/.test(ch))
+          fail('Unexpected text after a closing quote in record ' + (records.length + 1) + '.');
+      } else if (ch === '"') {
+        if (field.trim()) fail('Unexpected quote in record ' + (records.length + 1) + '.');
+        field = '';
+        inQuotes = true;
+      } else field += ch;
+      if (field.length > 4096) fail('A field exceeds 4,096 characters. Remove unrelated columns.');
+    }
+    if (inQuotes) fail('An opening quote is missing its closing quote.');
+    if (field || row.length || closed) end();
+    if (records.length < 2) fail('Include a header and at least one data record.');
+    const headers = records.shift();
+    if (
+      headers.some((s) => !s || s.length > 100 || /[\r\n]/.test(s)) ||
+      new Set(headers.map((s) => s.toLowerCase())).size !== headers.length
+    )
+      fail('Use distinct, nonempty column names up to 100 characters long.');
+    if (headers.every((s) => /^\d+$/.test(s)))
+      fail('The first row must contain column names, for example sequence.');
+    const bad = records.findIndex((row) => row.length !== headers.length);
+    if (bad !== -1)
+      fail(
+        'Data row ' +
+          (bad + 1) +
+          ' has ' +
+          records[bad].length +
+          ' fields. Expected ' +
+          headers.length +
+          '. Check the separator or quotes.',
+      );
+    return { headers, records, delimiter: delim };
+  }
+
+  function guess(headers) {
+    const clean = headers.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const find = (list) => clean.findIndex((h) => list.includes(h));
+    return {
+      seq: find([
+        'sequence',
+        'seq',
+        'sequencenumber',
+        'seqno',
+        'seqnum',
+        'counter',
+        'packetnumber',
+        'packetseq',
+        'packetsequence',
+        'sequenceid',
+        'seqid',
+        'sequenceno',
+      ]),
+      stream: find([
+        'stream',
+        'streamid',
+        'source',
+        'sourceid',
+        'device',
+        'deviceid',
+        'sensor',
+        'sensorid',
+        'node',
+        'nodeid',
+        'channel',
+      ]),
+      session: find(['session', 'sessionid', 'run', 'runid', 'boot', 'bootid', 'segment']),
+    };
+  }
+
+  function label(value, column, row) {
+    if (!value || value.length > 80 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value))
+      fail('Data row ' + row + ' needs a valid ' + column + ' label (1–80 printable characters).');
+    return value;
+  }
+
+  // Map each wrapped counter to the nearest position relative to the current
+  // high-water mark. This needs a known modulus and displacements < half a cycle.
+  function observe(g, raw, row) {
+    const { modulus, high } = g;
+    let seq = raw;
+    if (modulus && high !== null) {
+      let delta = mod(raw - high, modulus);
+      if (delta === modulus / 2)
+        fail(
+          'Data row ' +
+            row +
+            ' is exactly half a cycle from the highest counter. Split this ambiguous run or correct the counter size.',
+        );
+      if (delta > modulus / 2) delta -= modulus;
+      seq = high + delta;
+    }
+    if (high !== null && seq < high) {
+      g.maxBack = Math.max(g.maxBack, high - seq);
+      if (raw === 0 && high - seq > 1) g.zeroBack = true;
+    }
+    g.rows++;
+    if (g.seen.has(seq)) {
+      g.duplicates++;
+      return;
+    }
+    if (high !== null && seq < high) g.late++;
+    g.seen.add(seq);
+    if (high === null || seq > high) g.high = seq;
+  }
+
+  function finalize(g) {
+    const positions = [...g.seen].sort((a, b) => a - b);
+    delete g.seen;
+    const first = positions[0],
+      last = positions[positions.length - 1];
+    const expected = last - first + 1,
+      received = positions.length;
+    const gaps = [];
+    let longest = 0,
+      worstStart = 0;
+    // Store offsets, not a dense bitmap. A billion absent counters cost one gap.
+    for (let i = 0; i < positions.length; i++) {
+      positions[i] -= first;
+      const size = i ? positions[i] - positions[i - 1] - 1 : 0;
+      if (size) {
+        const start = positions[i - 1] + 1;
+        gaps.push({ start, size });
+        if (size > longest) {
+          longest = size;
+          worstStart = start;
+        }
+      }
+    }
+    const warnings = [];
+    if (expected === 1)
+      warnings.push('Only one distinct number. Loss between arrivals cannot be estimated.');
+    if (g.zeroBack || g.maxBack >= 32)
+      warnings.push(
+        'Counter moved back by up to ' +
+          g.maxBack +
+          '. Check for a restart or wrong wrap setting. Separate runs with a session column.',
+      );
+    if (longest >= 1000 && longest >= received)
+      warnings.push(
+        'A very large jump dominates this log. Check counter step, restarts and wrap settings.',
+      );
+    if (g.duplicates >= 10 && g.duplicates > 0.2 * g.rows)
+      warnings.push(
+        'Many repeats. Confirm that separate streams or sessions have distinct labels.',
+      );
+    return Object.assign(g, {
+      first,
+      expected,
+      received,
+      missing: expected - received,
+      loss: expected > 1 ? (100 * (expected - received)) / expected : null,
+      wraps: g.modulus ? Math.floor(last / g.modulus) - Math.floor(first / g.modulus) : 0,
+      positions,
+      gaps,
+      longest,
+      worstStart,
+      warnings,
+    });
+  }
+
+  function analyze(table, cfg) {
+    const { headers, records } = table;
+    const { seq, stream = -1, session = -1, bits = 0, interval = null } = cfg;
+    if (!bitsAllowed.includes(bits)) fail('Select a supported counter size.');
+    if (
+      interval !== null &&
+      (!Number.isFinite(interval) || interval < 0.001 || interval > 86400000)
+    )
+      fail('Use an interval between 0.001 and 86,400,000 ms, or leave it blank.');
+    const fields = [seq, stream, session];
+    if (seq < 0 || fields.some((x) => !Number.isInteger(x) || x < -1 || x >= headers.length))
+      fail('Choose a sequence column.');
+    const used = fields.filter((v) => v >= 0);
+    if (new Set(used).size !== used.length) fail('Choose a different column for each field.');
+    const groups = new Map();
+    const modulus = bits ? 2 ** bits : 0;
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i],
+        number = i + 1;
+      const device = stream === -1 ? 'Stream 1' : label(r[stream], 'stream', number);
+      const run = session === -1 ? '' : label(r[session], 'session', number);
+      const key = JSON.stringify([device, run]);
+      const raw = Number(r[seq]);
+      if (!/^\d+$/.test(r[seq]) || !Number.isSafeInteger(raw) || raw >= (modulus || 2 ** 32))
+        fail(
+          'Data row ' +
+            number +
+            ' needs a whole sequence number from 0 to ' +
+            ((modulus || 2 ** 32) - 1) +
+            '. Check the mapped field and counter size.',
+        );
+      if (!groups.has(key)) {
+        if (groups.size >= LIMITS.groups)
+          fail('At most 256 stream and session combinations are supported.');
+        groups.set(key, {
+          device,
+          run,
+          modulus,
+          rows: 0,
+          high: null,
+          seen: new Set(),
+          duplicates: 0,
+          late: 0,
+          maxBack: 0,
+          zeroBack: false,
+        });
+      }
+      observe(groups.get(key), raw, number);
+    }
+    return { streams: [...groups.values()].map(finalize), rows: records.length, bits, interval };
+  }
+
+  function counter(g, offset) {
+    return g.modulus ? mod(g.first + offset, g.modulus) : g.first + offset;
+  }
+
+  function lowerBound(array, target) {
+    let a = 0,
+      b = array.length;
+    while (a < b) {
+      const mid = (a + b) >>> 1;
+      if (array[mid] < target) a = mid + 1;
+      else b = mid;
+    }
+    return a;
+  }
+
+  // Half-open bins partition [start, end) exactly, even with uneven widths.
+  function histogram(g, start, end, count) {
+    if (
+      ![start, end, count].every(Number.isInteger) ||
+      start < 0 ||
+      start >= end ||
+      end > g.expected ||
+      count < 1 ||
+      count > 4096
+    )
+      fail('Invalid chart range.');
+    const n = Math.min(count, end - start);
+    const bins = [];
+    let a = start,
+      left = lowerBound(g.positions, a);
+    for (let i = 0; i < n; i++) {
+      const b = i + 1 === n ? end : start + Math.floor(((i + 1) / n) * (end - start));
+      const right = lowerBound(g.positions, b);
+      bins.push({ start: a, end: b, missing: b - a - (right - left) });
+      a = b;
+      left = right;
+    }
+    return bins;
+  }
+
+  // Windows advance one position. For every block of k received positions, the
+  // window starts containing the whole block form a closed interval. Count their
+  // union in linear time, even if the run spans an enormous counter gap.
+  function windowTest(g, width, minimum) {
+    if (
+      ![width, minimum].every(Number.isSafeInteger) ||
+      minimum < 1 ||
+      minimum > width ||
+      width > 1e6
+    )
+      fail('Use whole numbers with 1 ≤ required ≤ window size ≤ 1,000,000.');
+    const total = Math.max(0, g.expected - width + 1);
+    let usable = 0,
+      last = -1;
+    const p = g.positions;
+    for (let i = minimum - 1; total && i < p.length; i++) {
+      const left = Math.max(last + 1, p[i] - width + 1);
+      const right = Math.min(total - 1, p[i - minimum + 1]);
+      if (right >= left) {
+        usable += right - left + 1;
+        last = right;
+      }
+    }
+    return { total, usable, failed: total - usable };
+  }
+
+  // Exports always use anonymous ordinal identifiers, never imported labels,
+  // filenames, free text or unselected columns.
+  function csv(result, rule, detail = false) {
+    const header = detail
+      ? 'stream,start_offset,first_missing_seq,last_missing_seq,missing,interval_ms,estimated_gap_ms'
+      : 'stream,rows,unique_received,expected,missing,loss_percent,bursts,longest_packets,interval_ms,longest_estimated_ms,duplicates,out_of_order,wraps,counter_bits,review_flags,window_width,required,windows,below_required';
+    const ms = result.interval;
+    const duration = (n) => (ms == null ? '' : Number((ms * n).toPrecision(12)));
+    const lines = [header];
+    result.streams.forEach((g, i) => {
+      const id = 'S' + (i + 1);
+      if (detail) {
+        for (const gap of g.gaps)
+          lines.push(
+            [
+              id,
+              gap.start,
+              counter(g, gap.start),
+              counter(g, gap.start + gap.size - 1),
+              gap.size,
+              ms,
+              duration(gap.size),
+            ].join(','),
+          );
+      } else {
+        const t = windowTest(g, rule.width, rule.minimum);
+        lines.push(
+          [
+            id,
+            g.rows,
+            g.received,
+            g.expected,
+            g.missing,
+            g.loss === null ? '' : Number(g.loss.toPrecision(10)),
+            g.gaps.length,
+            g.longest,
+            ms,
+            duration(g.longest),
+            g.duplicates,
+            g.late,
+            g.wraps,
+            result.bits || '',
+            g.warnings.length,
+            rule.width,
+            rule.minimum,
+            t.total,
+            t.total ? t.failed : '',
+          ].join(','),
+        );
+      }
+    });
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  return { LIMITS, parseCSV, guess, analyze, counter, histogram, windowTest, csv };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = PacketAnalysis;
+/* Deterministic synthetic arrival logs. No recordings or hardware are needed. */
+const PacketExamples = (() => {
+  'use strict';
+  const names = ['Field sensor trial', 'Equal loss, different gaps', 'Counter rollover'];
+  function make(index) {
+    const rows = ['stream,sequence'];
+    function emit(name, first, size, bursts, repeats = [], swapped = [], wrap = 0) {
+      const missing = new Set();
+      for (const [at, count] of bursts) for (let i = 0; i < count; i++) missing.add(i + at);
+      const seq = (n) => (wrap ? (first + n) % wrap : first + n);
+      for (let i = 0; i < size; i++) {
+        if (missing.has(i)) continue;
+        if (swapped.includes(i) && !missing.has(i + 1) && i < size - 1) {
+          rows.push(name + ',' + seq(i + 1), name + ',' + seq(i));
+          i++;
+        } else {
+          rows.push(name + ',' + seq(i));
+          if (repeats.includes(i)) rows.push(name + ',' + seq(i));
+        }
+      }
+    }
+    let bits = 0,
+      interval = 100;
+    if (index === 0) {
+      emit(
+        'Orchard',
+        12000,
+        6000,
+        [
+          [102, 2],
+          [213, 1],
+          [350, 3],
+          [419, 1],
+          [675, 2],
+          [750, 5],
+          [828, 9],
+          [917, 4],
+          [965, 2],
+          [1024, 1],
+          [1218, 3],
+          [1540, 1],
+          [1599, 2],
+          [1802, 2],
+          [1910, 4],
+          [2010, 10],
+          [2085, 3],
+          [2168, 1],
+          [2376, 2],
+          [2508, 1],
+          [2798, 1],
+          [2942, 2],
+          [3188, 2],
+          [3253, 4],
+          [3311, 10],
+          [3414, 23],
+          [3519, 7],
+          [3618, 3],
+          [3873, 1],
+          [4138, 4],
+          [4325, 2],
+          [4456, 1],
+          [4623, 2],
+          [4882, 5],
+          [5017, 12],
+          [5081, 4],
+          [5274, 2],
+          [5369, 1],
+          [5592, 3],
+          [5748, 2],
+          [5884, 1],
+        ],
+        [188, 1267, 2344, 4890],
+        [392, 804, 1534, 4001, 5341],
+      );
+      emit(
+        'Greenhouse',
+        42000,
+        6000,
+        [
+          [127, 1],
+          [398, 2],
+          [569, 1],
+          [1125, 2],
+          [1467, 4],
+          [1713, 1],
+          [2138, 1],
+          [2502, 3],
+          [2599, 1],
+          [2898, 1],
+          [3787, 2],
+          [4201, 1],
+          [4530, 3],
+          [4852, 1],
+          [5598, 2],
+        ],
+        [5, 1983, 2000],
+        [20, 642],
+      );
+      emit(
+        'Pump station',
+        900,
+        6000,
+        [
+          [78, 1],
+          [189, 2],
+          [1394, 5],
+          [1478, 4],
+          [1744, 2],
+          [1911, 1],
+          [2441, 3],
+          [2533, 8],
+          [2643, 14],
+          [2767, 4],
+          [3057, 1],
+          [3391, 1],
+          [4448, 1],
+          [4618, 2],
+          [4865, 4],
+          [4980, 7],
+          [5103, 2],
+          [5213, 1],
+          [5609, 1],
+          [5798, 2],
+        ],
+        [],
+        [765, 1250, 4567],
+      );
+    } else if (index === 1) {
+      emit(
+        'Scattered',
+        0,
+        1000,
+        Array.from({ length: 10 }, (_, n) => [50 + 100 * n, 1]),
+      );
+      emit('Consecutive', 0, 1000, [[500, 10]]);
+      interval = 25;
+    } else {
+      bits = 8;
+      interval = 200;
+      emit(
+        'Meter A',
+        205,
+        680,
+        [
+          [20, 1],
+          [49, 6],
+          [117, 1],
+          [212, 2],
+          [370, 3],
+          [490, 1],
+          [562, 4],
+          [605, 1],
+        ],
+        [77, 300],
+        [14, 306],
+        256,
+      );
+      emit(
+        'Meter B',
+        160,
+        680,
+        [
+          [72, 2],
+          [123, 7],
+          [309, 2],
+          [434, 1],
+          [501, 2],
+        ],
+        [20, 540],
+        [214, 351],
+        256,
+      );
+    }
+    return { text: rows.join('\n') + '\n', bits, interval, title: names[index] };
+  }
+  return { names, make };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = PacketExamples;
+/* View and interaction code. All state is per tab and is discarded on reload. */
+(() => {
+  'use strict';
+  const A = PacketAnalysis;
+  const $ = (id) => document.getElementById(id);
+  const all = (selector) => Array.from(document.querySelectorAll(selector));
+  const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  function pct(n) {
+    if (n === null) return '—';
+    if (n > 0 && n < 0.005) return '<0.01%';
+    if (n < 100 && n > 99.995) return '>99.99%';
+    return n.toFixed(2) + '%';
+  }
+  function duration(ms) {
+    if (ms === null) return '—';
+    if (ms === 0) return '0 ms';
+    if (ms < 1000) return fmt(ms) + ' ms';
+    if (ms < 60000) return fmt(ms / 1000) + ' s';
+    if (ms < 3600000) return fmt(ms / 60000) + ' min';
+    if (ms < 86400000) return fmt(ms / 3600000) + ' h';
+    return fmt(ms / 86400000) + ' d';
+  }
+  function esc(s) {
+    return String(s).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  }
+  function timeMark(offset, ms) {
+    if (ms === null) return '+' + fmt(offset);
+    // Minute:second notation, extended to hours when needed.
+    const micro = Math.round(offset * ms * 1000);
+    if (!Number.isSafeInteger(micro)) return duration(offset * ms);
+    const seconds = Math.floor(micro / 1e6);
+    const fraction = String(micro % 1e6)
+      .padStart(6, '0')
+      .replace(/0+$/, '');
+    const two = (n) => String(n).padStart(2, '0');
+    const hours = Math.floor(seconds / 3600);
+    return (
+      (hours ? hours + ':' + two(Math.floor(seconds / 60) % 60) : Math.floor(seconds / 60)) +
+      ':' +
+      two(seconds % 60) +
+      (fraction ? '.' + fraction : '')
+    );
+  }
+  const glyphs = {
+    shield: 'M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6Z M8 12l3 3 5-6',
+    upload: 'M12 16V3m-5 5 5-5 5 5 M4 15v5h16v-5',
+    download: 'M12 3v13m-5-5 5 5 5-5 M4 15v5h16v-5',
+    left: 'm14 6-6 6 6 6',
+    right: 'm10 6 6 6-6 6',
+    down: 'm6 9 6 6 6-6',
+    up: 'm6 15 6-6 6 6',
+    minus: 'M5 12h14',
+    plus: 'M5 12h14 M12 5v14',
+    x: 'M6 6l12 12M6 18 18 6',
+    book: 'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+    layers: 'M2 7l10-5 10 5-10 5Z M2 12l10 5 10-5M2 17l10 5 10-5',
+    sliders: 'M3 6h6m4 0h8M3 12h12m4 0h2M3 18h1m4 0h13 M9 4h4v4H9z M15 10h4v4h-4z M4 16h4v4H4z',
+    loss: 'M3 5v14h18M6 7l5 5 3-3 7 7m-6 0h6v-6',
+    gap: 'M4 5v14M20 5v14M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4',
+    burst: 'M3 13h3l3-9 5 16 3-11 2 4h2',
+    file: 'M6 2h8l5 5v15H6z M14 2v6h5M9 13h7m-7 4h5',
+    table: 'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10',
+    zoom: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6M10 7v6',
+    check: 'M5 12l4 4L19 6',
+  };
+  function icon(id, size = 18) {
+    return (
+      '<svg aria-hidden="true" width="' +
+      size +
+      '" height="' +
+      size +
+      '" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' +
+      glyphs[id] +
+      '"/></svg>'
+    );
+  }
+  all('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+  const idFor = (i) => 'S' + (i + 1);
+  const streamLabel = (g) => g.device + (g.run ? ' / ' + g.run : '');
+  const plural = (n, s) => fmt(n) + ' ' + s + (n === 1 ? '' : 's');
+  const msFor = (n, log) => (log.interval === null ? null : n * log.interval);
+  const list = (entries) =>
+    entries.map(([a, b]) => '<div><dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd></div>').join('');
+  let source,
+    result,
+    selected = 0,
+    range,
+    bins,
+    page = 0,
+    sort = 'size',
+    asc = false;
+  let rule = { width: 10, minimum: 8 };
+  let ordered = [],
+    activeBin = 0,
+    drag = null,
+    toastTimer;
+  const current = () => result.streams[selected];
+  function say(msg) {
+    clearTimeout(toastTimer);
+    $('notice').textContent = msg;
+    $('notice').hidden = false;
+    toastTimer = setTimeout(() => ($('notice').hidden = true), 3000);
+  }
+  function modal(id) {
+    $(id).showModal();
+    $(id).scrollTop = 0;
+  }
+  all('.close').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
+  $('methodsBtn').onclick = $('guideBtn').onclick = () => modal('guide');
+  $('examplesBtn').onclick = () => modal('examples');
+  $('exportBtn').onclick = () => {
+    $('saveSample').hidden = source.example === null;
+    $('exportNote').textContent =
+      'Current selection · ' +
+      idFor(selected) +
+      ' · Active window rule · ' +
+      rule.minimum +
+      ' of ' +
+      rule.width +
+      '. Reports cover the full log.';
+    modal('exporter');
+  };
+
+  function setLog(src, configuration) {
+    const ready = A.analyze(src.table, configuration); // Replace state only after successful validation.
+    source = { ...src, cfg: configuration };
+    result = ready;
+    rule = { width: 10, minimum: 8 };
+    $('widthInput').value = '10';
+    $('requiredInput').value = '8';
+    $('testError').hidden = true;
+    $('runName').textContent = source.title;
+    $('sourceTag').textContent = source.example === null ? 'CSV log' : 'Example';
+    $('sourceTag').classList.toggle('loaded', source.example === null);
+    $('runInfo').innerHTML = [
+      plural(result.streams.length, 'stream'),
+      fmt(result.rows) + ' log rows',
+      result.interval === null ? 'Packet offsets' : duration(result.interval) + ' interval',
+    ]
+      .map((t) => '<span>' + esc(t) + '</span>')
+      .join('');
+    $('streamCount').textContent = result.streams.length;
+    const small = result.streams.map((g) => A.histogram(g, 0, g.expected, 52));
+    const max = Math.max(1, ...small.map((b) => Math.max(...b.map((t) => t.missing))));
+    $('streamList').innerHTML = result.streams
+      .map((g, i) => {
+        const spark = small[i]
+          .map((b, k) => {
+            const h = b.missing ? Math.max(3, (23 * b.missing) / max) : 1.5;
+            return (
+              '<rect x="' +
+              k * 4 +
+              '" y="' +
+              (24 - h) +
+              '" width="2.9" height="' +
+              h +
+              '" rx=".9" fill="' +
+              (b.missing ? '#e96c36' : '#6ba99f') +
+              '"/>'
+            );
+          })
+          .join('');
+        return (
+          '<button class="stream" aria-pressed="false" data-stream="' +
+          i +
+          '"><span class="flex"><span class="s-name">' +
+          esc(streamLabel(g)) +
+          '</span><span class="s-pct">' +
+          esc(pct(g.loss)) +
+          '</span></span>' +
+          '<span class="s-meta">' +
+          idFor(i) +
+          ' · ' +
+          fmt(g.received) +
+          ' received' +
+          (g.warnings.length ? ' · Review' : '') +
+          '</span>' +
+          '<svg class="s-graph" viewBox="0 0 ' +
+          4 * small[i].length +
+          ' 24" preserveAspectRatio="none" aria-hidden="true">' +
+          spark +
+          '</svg></button>'
+        );
+      })
+      .join('');
+    all('.stream').forEach((b, i) => (b.onclick = () => choose(i)));
+    $('streamList').scrollTo(0, 0);
+    sort = 'size';
+    asc = false;
+    showTab('burstTab');
+    choose(0);
+  }
+  function example(i) {
+    const log = PacketExamples.make(i);
+    const table = A.parseCSV(log.text);
+    setLog(
+      { title: log.title, table, example: i },
+      { ...A.guess(table.headers), bits: log.bits, interval: log.interval },
+    );
+  }
+  const exDescriptions = [
+    'Three streams · Compare isolated drops and longer bursts.',
+    'Two streams · Explore the same 1% loss under two window rules.',
+    'Eight-bit counters · Inspect gaps that cross zero.',
+  ];
+  $('exampleChoices').innerHTML = PacketExamples.names
+    .map(
+      (title, i) =>
+        '<button class="choice">' +
+        icon('layers') +
+        '<span><strong>' +
+        title +
+        '</strong>' +
+        exDescriptions[i] +
+        '</span>' +
+        icon('right') +
+        '</button>',
+    )
+    .join('');
+  all('#exampleChoices button').forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        example(i);
+        $('examples').close();
+        say('Example loaded');
+      }),
+  );
+
+  function metric(name, value, note, symbol) {
+    return (
+      '<div class="metric"><span><i>' +
+      icon(symbol) +
+      '</i>' +
+      name +
+      '</span><strong' +
+      (String(value).length > 8 ? ' class="long"' : '') +
+      '>' +
+      esc(value) +
+      '</strong><small>' +
+      esc(note) +
+      '</small></div>'
+    );
+  }
+  function choose(i) {
+    selected = i;
+    page = 0;
+    const g = current(),
+      ms = result.interval;
+    all('.stream').forEach((b, k) => b.setAttribute('aria-pressed', String(i === k)));
+    $('advisory').hidden = !g.warnings.length;
+    $('advisory').textContent = g.warnings.join(' ');
+    $('metrics').setAttribute('aria-label', 'Full stream · ' + streamLabel(g));
+    $('metrics').innerHTML =
+      metric(
+        'Packet loss',
+        pct(g.loss),
+        g.expected === 1 ? 'Needs more data' : 'Over the full stream',
+        'loss',
+      ) +
+      metric('Missing', fmt(g.missing), 'Of ' + fmt(g.expected) + ' expected', 'layers') +
+      metric(
+        'Longest gap',
+        ms === null ? fmt(g.longest) : duration(msFor(g.longest, result)),
+        ms === null
+          ? g.longest === 1
+            ? 'Packet'
+            : 'Consecutive packets'
+          : plural(g.longest, 'packet') + ' · estimated',
+        'gap',
+      ) +
+      metric(
+        'Loss bursts',
+        fmt(g.gaps.length),
+        plural(g.gaps.filter((b) => b.size === 1).length, 'single drop'),
+        'burst',
+      );
+    $('logInfo').innerHTML = list([
+      ['Selected stream', idFor(i)],
+      ['Unique packets', fmt(g.received)],
+      ['Duplicates', fmt(g.duplicates)],
+      ['Out of order', fmt(g.late)],
+      ['Counter', result.bits ? result.bits + '-bit' : 'No wrap'],
+      ['Packet interval', ms === null ? 'Unset' : duration(ms)],
+    ]);
+    $('gapCount').textContent = fmt(g.gaps.length);
+    const counts = [0, 0, 0, 0, 0];
+    let longLoss = 0;
+    for (const { size } of g.gaps) {
+      counts[size === 1 ? 0 : size < 5 ? 1 : size < 10 ? 2 : size < 20 ? 3 : 4]++;
+      if (size >= 5) longLoss += size;
+    }
+    const labels = ['1 pkt', '2–4', '5–9', '10–19', '20+'];
+    const dist =
+      '<div class="distlist">' +
+      counts
+        .map(
+          (n, i) =>
+            '<div><span>' +
+            labels[i] +
+            '</span><i><b style="width:' +
+            (n / Math.max(1, ...counts)) * 100 +
+            '%"></b></i><strong>' +
+            fmt(n) +
+            '</strong></div>',
+        )
+        .join('') +
+      '</div>';
+    $('distribution').innerHTML = g.missing
+      ? dist +
+        '<p><strong>' +
+        fmt(longLoss) +
+        ' of ' +
+        fmt(g.missing) +
+        '</strong> missing packets belong to bursts of five or more.</p>'
+      : '<p>No internal gaps observed.</p>';
+    $('checks').innerHTML =
+      '<h3>' +
+      esc(streamLabel(g)) +
+      '</h3><dl>' +
+      list([
+        ['Arrival rows', fmt(g.rows)],
+        ['First → last in sequence', A.counter(g, 0) + ' → ' + A.counter(g, g.expected - 1)],
+        ['Unique packets', fmt(g.received)],
+        ['Duplicates excluded', fmt(g.duplicates)],
+        ['Out of order', fmt(g.late)],
+        ['Largest backward step', plural(g.maxBack, 'position')],
+        ['Counter wraps', fmt(g.wraps)],
+        ['Counter size', result.bits ? result.bits + '-bit' : 'No wrap'],
+        ['Interval', ms === null ? 'Unset' : duration(ms)],
+      ]) +
+      '</dl>' +
+      '<p>Out-of-order counts include the first arrival of any unseen counter below the highest position so far. Duplicate rows count separately. A late packet that fills a gap is received.</p>' +
+      '<p>Only gaps between observed positions are counted. Confirm a step of one, one session per restart, and the appropriate wrap setting before interpreting results.</p>';
+    ordered = g.gaps.slice();
+    sortBursts();
+    renderWindows();
+    setRange(0, g.expected);
+  }
+
+  // A bucket is one horizontal bin. Time is derived only from the nominal interval.
+  function chartSVG(g, points, w, h, ms) {
+    const left = 42,
+      top = 13,
+      ph = h - 44,
+      pw = w - left - 14;
+    const peak = Math.max(1, ...points.map((b) => b.missing));
+    const unit = 10 ** Math.floor(Math.log10(Math.max(1, peak / 4)));
+    const step = [1, 2, 2.5, 3, 5, 10]
+      .map((m) => m * unit)
+      .find((s) => s >= peak / 4 && Number.isInteger(s));
+    const ticks = Math.ceil(peak / step),
+      ceiling = ticks * step,
+      gap = pw / points.length;
+    const x0 = points[0].start,
+      span = points[points.length - 1].end - x0;
+    const compact = (n) =>
+      n >= 1e12
+        ? +(n / 1e12).toPrecision(2) + 'T'
+        : n >= 1e9
+          ? +(n / 1e9).toPrecision(2) + 'G'
+          : n >= 1e6
+            ? +(n / 1e6).toPrecision(2) + 'M'
+            : n >= 1e4
+              ? +(n / 1000).toPrecision(2) + 'k'
+              : String(n);
+    let out =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
+      w +
+      ' ' +
+      h +
+      '" aria-hidden="true" font-family="Arial,sans-serif" font-size="11.5" fill="#53696f">';
+    for (let j = 0; j <= ticks; j++) {
+      const y = top + ph * (1 - j / ticks);
+      out +=
+        '<path d="M' +
+        left +
+        ' ' +
+        y +
+        'h' +
+        pw +
+        '" stroke="#dbe4e4" stroke-dasharray="' +
+        (j ? '3 4' : 'none') +
+        '"/><text x="' +
+        (left - 10) +
+        '" y="' +
+        (y + 4) +
+        '" text-anchor="end">' +
+        compact(step * j) +
+        '</text>';
+    }
+    points.forEach((b, i) => {
+      const x = left + ((b.start - x0) / span) * pw,
+        width = ((b.end - b.start) / span) * pw;
+      const tick = b.missing ? Math.max(3, (b.missing / ceiling) * ph) : 2.8;
+      const bw = Math.max(0.5, Math.min(32, width * 0.73, gap * 1.25));
+      out +=
+        '<rect x="' +
+        (x + (width - bw) / 2) +
+        '" y="' +
+        (top + ph - tick) +
+        '" height="' +
+        tick +
+        '" width="' +
+        bw +
+        '" fill="' +
+        (b.missing ? '#ed7140' : '#289785') +
+        '" rx="' +
+        Math.min(2, bw / 4, tick / 2) +
+        '"/>';
+    });
+    const labelRoom =
+      ms === null ? (g.expected > 1e6 ? 140 : 80) : ms * g.expected >= 3600000 || ms % 1 ? 146 : 80;
+    const labels = Math.max(1, Math.min(span, 8, Math.floor(pw / labelRoom)));
+    let prev = '';
+    for (let j = 0; j <= labels; j++) {
+      const pos = Math.round((j / labels) * span);
+      const value = timeMark(x0 + pos, ms);
+      const x = left + (pos / span) * pw;
+      if (prev !== value)
+        out +=
+          '<text y="' +
+          (h - 8) +
+          '" x="' +
+          x +
+          '" text-anchor="' +
+          (j === 0 ? 'start' : j === labels ? 'end' : 'middle') +
+          '">' +
+          value +
+          '</text>';
+      prev = value;
+    }
+    return out + '</svg>';
+  }
+  function setRange(start, end) {
+    const n = current().expected;
+    const size = Math.min(n, Math.max(1, Math.round(end - start)));
+    start = Math.max(0, Math.min(n - size, Math.round(start)));
+    range = { start, end: start + size };
+    activeBin = 0;
+    renderChart();
+  }
+  function renderChart() {
+    if (!result) return;
+    clearHover();
+    const w = $('graph').clientWidth,
+      h = $('graph').clientHeight;
+    if (!w || !h) return;
+    const g = current(),
+      n = range.end - range.start;
+    const num = Math.max(6, Math.min(112, Math.floor((w - 56) / 10)));
+    bins = A.histogram(g, range.start, range.end, num);
+    $('graph').innerHTML = chartSVG(g, bins, w, h, result.interval);
+    const missed = bins.reduce((s, b) => s + b.missing, 0);
+    const label = result.interval === null ? 'Packet offset' : 'Estimated elapsed time';
+    $('chartLabel').innerHTML =
+      '<strong>' +
+      esc(streamLabel(g)) +
+      '</strong> · ' +
+      label +
+      ' · ' +
+      fmt(missed) +
+      ' missing in view';
+    $('zoomIn').disabled = n === 1;
+    $('zoomOut').disabled = $('reset').disabled = n === g.expected;
+    $('panLeft').disabled = range.start === 0;
+    $('panRight').disabled = range.end === g.expected;
+    $('plot').setAttribute('aria-valuemax', bins.length);
+    activeBin = Math.min(activeBin, bins.length - 1);
+    describe(activeBin);
+  }
+  function describe(i) {
+    const b = bins[i],
+      g = current();
+    const info =
+      'Offset +' +
+      fmt(b.start) +
+      (b.end === b.start + 1 ? '' : ' to +' + fmt(b.end - 1)) +
+      '\nSequence ' +
+      A.counter(g, b.start) +
+      (b.end === b.start + 1 ? '' : ' → ' + A.counter(g, b.end - 1)) +
+      '\n' +
+      fmt(b.missing) +
+      ' of ' +
+      fmt(b.end - b.start) +
+      ' missing' +
+      (result.interval === null ? '' : '\nEstimated start ' + duration(msFor(b.start, result)));
+    $('plot').setAttribute('aria-valuenow', i + 1);
+    $('plot').setAttribute('aria-valuetext', info.replaceAll('\n', ', '));
+    $('tip').textContent = info;
+  }
+  function clearHover() {
+    $('cursor').hidden = $('selection').hidden = $('tip').hidden = true;
+    drag = null;
+  }
+  function mark(el, first, last) {
+    el.hidden = false;
+    el.style.left = ((first - range.start) / (range.end - range.start)) * 100 + '%';
+    el.style.width = ((last - first) / (range.end - range.start)) * 100 + '%';
+  }
+  function inspect(i) {
+    const b = bins[i];
+    activeBin = i;
+    describe(i);
+    mark($('cursor'), b.start, b.end);
+    const tip = $('tip');
+    tip.hidden = false;
+    const box = $('plot').clientWidth;
+    const px = ((b.start - range.start) / (range.end - range.start)) * box;
+    tip.style.left =
+      Math.max(
+        0,
+        Math.min(
+          box - tip.offsetWidth,
+          px + tip.offsetWidth + 24 > box ? px - tip.offsetWidth - 10 : px + 16,
+        ),
+      ) + 'px';
+  }
+  function atEvent(e) {
+    const r = $('plot').getBoundingClientRect();
+    const value = range.start + ((e.clientX - r.left) / r.width) * (range.end - range.start);
+    const i = bins.findIndex((b) => b.end > value);
+    return i < 0 ? bins.length - 1 : i;
+  }
+  function zoom(factor, at = (range.start + range.end) / 2) {
+    const n = Math.max(1, Math.floor((range.end - range.start) * factor));
+    const first = Math.floor(at - n / 2);
+    setRange(first, first + n);
+  }
+  function pan(dir) {
+    const n = Math.max(1, Math.floor((range.end - range.start) * 0.65)) * dir;
+    setRange(range.start + n, range.end + n);
+  }
+  $('zoomIn').onclick = () => zoom(0.5);
+  $('zoomOut').onclick = () => zoom(2);
+  $('panLeft').onclick = () => pan(-1);
+  $('panRight').onclick = () => pan(1);
+  $('reset').onclick = () => setRange(0, current().expected);
+  const plot = $('plot');
+  plot.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    plot.setPointerCapture(e.pointerId);
+    drag = { from: atEvent(e), x: e.clientX };
+    inspect(drag.from);
+  };
+  plot.onpointermove = (e) => {
+    if (!e.isPrimary) return;
+    const i = atEvent(e);
+    if (drag) {
+      const lo = Math.min(drag.from, i),
+        hi = Math.max(drag.from, i);
+      mark($('selection'), bins[lo].start, bins[hi].end);
+      $('tip').hidden = true;
+    } else if (e.pointerType !== 'touch') inspect(i);
+  };
+  plot.onpointerup = (e) => {
+    if (!drag || !e.isPrimary) return;
+    const i = atEvent(e),
+      from = drag.from,
+      dist = Math.abs(drag.x - e.clientX);
+    clearHover();
+    if (dist > 5 && from !== i)
+      setRange(bins[Math.min(i, from)].start, bins[Math.max(i, from)].end);
+    else if (e.pointerType === 'touch') inspect(i);
+    else zoom(0.25, (bins[i].start + bins[i].end) / 2);
+  };
+  plot.onpointercancel = clearHover;
+  plot.onpointerleave = (e) => {
+    if (!drag && e.pointerType !== 'touch') clearHover();
+  };
+  plot.onblur = clearHover;
+  plot.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft') inspect(Math.max(0, activeBin - 1));
+    else if (e.key === 'ArrowRight') inspect(Math.min(bins.length - 1, activeBin + 1));
+    else if (e.key === 'Home') inspect(0);
+    else if (e.key === 'End') inspect(bins.length - 1);
+    else if (e.key === 'Enter') zoom(0.25, (bins[activeBin].start + bins[activeBin].end) / 2);
+    else if (e.key === 'Escape') setRange(0, current().expected);
+    else return;
+    e.preventDefault();
+  };
+  new ResizeObserver(() => renderChart()).observe($('graph'));
+
+  const tabs = all('[role="tab"]');
+  function showTab(id) {
+    tabs.forEach((t) => {
+      const on = t.id === id;
+      $(t.getAttribute('aria-controls')).hidden = !on;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+    });
+  }
+  tabs.forEach((t, i) => {
+    t.onclick = () => showTab(t.id);
+    t.onkeydown = (e) => {
+      const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (dir) {
+        e.preventDefault();
+        const next = tabs[(i + dir + tabs.length) % tabs.length];
+        next.focus();
+        showTab(next.id);
+      }
+    };
+  });
+  function sortBursts() {
+    ordered.sort((a, b) => (asc ? 1 : -1) * (a[sort] - b[sort]) || a.start - b.start);
+    page = 0;
+    renderBursts();
+  }
+  function seqRange(g, b) {
+    const left = A.counter(g, b.start),
+      right = A.counter(g, b.start + b.size - 1);
+    return b.size === 1 ? String(left) : left + ' – ' + right + (left > right ? ' ↻' : '');
+  }
+  function renderBursts() {
+    const g = current(),
+      start = page * 6,
+      total = ordered.length,
+      ms = result.interval;
+    const heading = (name, key) =>
+      '<th ' +
+      (key === 'start' ? 'class="when" ' : '') +
+      'aria-sort="' +
+      (sort === key ? (asc ? 'ascending' : 'descending') : 'none') +
+      '"><button data-sort="' +
+      key +
+      '">' +
+      name +
+      icon(sort === key && asc ? 'up' : 'down', 13) +
+      '</button></th>';
+    const pages = Math.ceil(total / 6);
+    const rows = ordered.slice(start, start + 6).map((gap, k) => {
+      const when = ms === null ? '+' + fmt(gap.start) : timeMark(gap.start, ms);
+      return (
+        '<tr><td><code>' +
+        seqRange(g, gap) +
+        '</code><span class="mobile-est">' +
+        (ms === null ? 'Offset ' : 'Est. start ') +
+        when +
+        '</span></td><td><div class="burst-value"><span>' +
+        fmt(gap.size) +
+        '</span><i style="width:' +
+        Math.max(4, (65 * gap.size) / g.longest) +
+        'px"></i></div></td>' +
+        (ms === null ? '' : '<td>' + duration(msFor(gap.size, result)) + '</td>') +
+        '<td class="when">' +
+        when +
+        '</td><td><button class="text-btn" data-gap="' +
+        (start + k) +
+        '" aria-label="Locate burst at offset ' +
+        gap.start +
+        '">' +
+        icon('zoom') +
+        'Locate</button></td></tr>'
+      );
+    });
+    $('burstTable').innerHTML = !total
+      ? '<p class="empty">' +
+        (g.expected === 1
+          ? 'A second distinct sequence number is needed.'
+          : 'No missing numbers between the first and last observed positions.') +
+        '</p>'
+      : '<table><thead><tr><th>Missing sequence</th>' +
+        heading('Lost', 'size') +
+        (ms === null ? '' : '<th>Est. gap</th>') +
+        heading(ms === null ? 'Offset' : 'Est. start', 'start') +
+        '<th><span class="sr-only">Show on timeline</span></th></tr></thead><tbody>' +
+        rows.join('') +
+        '</tbody></table>';
+    $('paging').innerHTML = !total
+      ? ''
+      : '<span>' +
+        fmt(start + 1) +
+        '–' +
+        fmt(Math.min(start + 6, total)) +
+        ' of ' +
+        plural(total, 'burst') +
+        '</span>' +
+        '<div class="pagebuttons"><span>' +
+        fmt(page + 1) +
+        ' / ' +
+        fmt(pages) +
+        '</span><button id="prev" aria-label="Previous bursts"' +
+        (page ? '' : ' disabled') +
+        '>' +
+        icon('left') +
+        '</button><button id="next" aria-label="Next bursts"' +
+        (page + 1 === pages ? ' disabled' : '') +
+        '>' +
+        icon('right') +
+        '</button></div>';
+    if (total) {
+      $('prev').onclick = () => {
+        page--;
+        renderBursts();
+        $(page ? 'prev' : 'next').focus({ preventScroll: true });
+      };
+      $('next').onclick = () => {
+        page++;
+        renderBursts();
+        $(page + 1 === pages ? 'prev' : 'next').focus({ preventScroll: true });
+      };
+    }
+    all('[data-sort]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          const k = b.dataset.sort;
+          asc = sort === k ? !asc : k === 'start';
+          sort = k;
+          sortBursts();
+          document.querySelector('[data-sort="' + k + '"]').focus({ preventScroll: true });
+        }),
+    );
+    all('[data-gap]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          const hit = ordered[+b.dataset.gap],
+            pad = Math.max(5, hit.size);
+          const end = Math.min(g.expected, hit.start + hit.size + pad);
+          setRange(Math.max(0, hit.start - pad), end);
+          const j = bins.findIndex((bin) => bin.end > hit.start);
+          if (j >= 0) {
+            plot.focus({ preventScroll: true });
+            inspect(j);
+          }
+          $('timeline').scrollIntoView({ block: 'center', behavior: 'auto' });
+        }),
+    );
+  }
+  function renderWindows() {
+    $('windowResults').innerHTML =
+      '<h3>Required · ' +
+      rule.minimum +
+      ' of ' +
+      rule.width +
+      ' packets</h3>' +
+      '<table><thead><tr><th>Stream</th><th>Windows</th><th>Below minimum</th><th>Usable</th></tr></thead><tbody>' +
+      result.streams
+        .map((g, i) => {
+          const t = A.windowTest(g, rule.width, rule.minimum);
+          return (
+            '<tr' +
+            (i === selected ? ' class="active"' : '') +
+            '><td>' +
+            idFor(i) +
+            ' · ' +
+            esc(streamLabel(g)) +
+            '</td>' +
+            (t.total
+              ? '<td>' +
+                fmt(t.total) +
+                '</td><td>' +
+                fmt(t.failed) +
+                '</td><td>' +
+                esc(pct((t.usable * 100) / t.total)) +
+                '</td>'
+              : '<td colspan="3">Shorter than one window</td>') +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '</tbody></table>';
+  }
+  $('testForm').onsubmit = (e) => {
+    e.preventDefault();
+    const next = {
+      width: $('widthInput').valueAsNumber,
+      minimum: $('requiredInput').valueAsNumber,
+    };
+    try {
+      A.windowTest(current(), next.width, next.minimum);
+      rule = next;
+      $('testError').hidden = true;
+      renderWindows();
+    } catch (err) {
+      $('testError').textContent = err.message;
+      $('testError').hidden = false;
+    }
+  };
+
+  // Import an entire log transactionally. Bad rows never silently disappear.
+  let pending = null,
+    rawText = '',
+    serial = 0;
+  function resetInput(text) {
+    serial++;
+    pending = null;
+    rawText = '';
+    $('file').value = '';
+    $('mapPanel').hidden = true;
+    $('apply').disabled = true;
+    $('dropName').textContent = 'Choose a file or drop it here';
+    $('useFile').setAttribute('aria-pressed', String(!text));
+    $('useText').setAttribute('aria-pressed', String(text));
+    $('drop').hidden = text;
+    $('pastePanel').hidden = !text;
+    importAlert('');
+  }
+  $('useFile').onclick = () => {
+    if ($('drop').hidden) resetInput(false);
+  };
+  $('useText').onclick = () => {
+    if ($('pastePanel').hidden) resetInput(true);
+    $('pasted').focus();
+  };
+  $('pasted').oninput = () => {
+    pending = null;
+    rawText = '';
+    $('mapPanel').hidden = true;
+    $('apply').disabled = true;
+    importAlert('');
+  };
+  $('parseText').onclick = () => {
+    rawText = $('pasted').value;
+    if (!rawText.trim()) return importAlert('Paste rows with a header first.');
+    $('dropName').textContent = 'Pasted log';
+    parseFile();
+  };
+  $('cancelImport').onclick = () => $('importer').close();
+  const importAlert = (message) => {
+    $('importError').textContent = message;
+    $('importError').hidden = !message;
+  };
+  function loadFields(table, cfg) {
+    for (const [id, defaultLabel] of [
+      ['seq', 'Choose column'],
+      ['stream', 'One stream'],
+      ['session', 'One session'],
+    ]) {
+      $(id).replaceChildren(
+        new Option(defaultLabel, '-1'),
+        ...table.headers.map((h, i) => new Option(h, String(i))),
+      );
+      $(id).value = String(cfg[id] ?? -1);
+    }
+    $('bits').value = String(cfg.bits || 0);
+    $('interval').value = cfg.interval ?? '';
+    const cells = (xs, tag) =>
+      xs.map((x) => '<' + tag + '>' + esc(x.slice(0, 100)) + '</' + tag + '>').join('');
+    $('preview').innerHTML =
+      '<p class="tiny">' +
+      fmt(table.records.length) +
+      ' rows · First ' +
+      Math.min(3, table.records.length) +
+      ' shown</p>' +
+      '<table><thead><tr>' +
+      cells(table.headers, 'th') +
+      '</tr></thead><tbody>' +
+      table.records
+        .slice(0, 3)
+        .map((row) => '<tr>' + cells(row, 'td') + '</tr>')
+        .join('') +
+      '</tbody></table>';
+    $('mapPanel').hidden = false;
+    $('apply').disabled = false;
+  }
+  function openImport(edit = false) {
+    resetInput(false);
+    $('pasted').value = '';
+    $('sep').value = 'auto';
+    $('fileArea').hidden = edit;
+    $('importTitle').textContent = edit ? 'Analysis settings' : 'Import a log';
+    if (edit) {
+      pending = source;
+      loadFields(source.table, source.cfg);
+    }
+    modal('importer');
+  }
+  function parseFile() {
+    if (!rawText) return;
+    importAlert('');
+    try {
+      const sep = $('sep').value;
+      const table = A.parseCSV(rawText, sep === 'tab' ? '\t' : sep);
+      pending = { table, example: null, title: $('dropName').textContent };
+      loadFields(table, A.guess(table.headers));
+    } catch (err) {
+      pending = null;
+      $('mapPanel').hidden = true;
+      $('apply').disabled = true;
+      importAlert(err.message);
+    }
+  }
+  async function getFile(file) {
+    if (!file) return;
+    const id = ++serial;
+    pending = null;
+    rawText = '';
+    $('apply').disabled = true;
+    $('mapPanel').hidden = true;
+    $('dropName').textContent = file.name;
+    importAlert('');
+    if (!file.size || file.size > A.LIMITS.bytes)
+      return importAlert('Choose a nonempty file up to 16 MiB.');
+    try {
+      const bytes = await file.arrayBuffer();
+      if (id !== serial) return;
+      rawText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (!rawText.trim()) return importAlert('The file is empty.');
+      parseFile();
+    } catch {
+      importAlert('Unable to read this log. Save it as UTF-8 text and try again.');
+    }
+  }
+  $('importBtn').onclick = () => openImport();
+  $('settingsBtn').onclick = () => openImport(true);
+  $('drop').onclick = () => {
+    $('file').value = '';
+    $('file').click();
+  };
+  $('file').onchange = (e) => getFile(e.target.files[0]);
+  $('sep').onchange = parseFile;
+  $('drop').ondragover = (e) => {
+    e.preventDefault();
+    $('drop').classList.add('drag');
+  };
+  $('drop').ondragleave = () => $('drop').classList.remove('drag');
+  $('drop').ondrop = (e) => {
+    e.preventDefault();
+    $('drop').classList.remove('drag');
+    if (e.dataTransfer.files.length !== 1) {
+      resetInput(false);
+      importAlert('Choose one log at a time.');
+      return;
+    }
+    getFile(e.dataTransfer.files[0]);
+  };
+  $('importer').onclose = () => {
+    serial++;
+    rawText = '';
+    pending = null;
+    $('file').value = '';
+    $('preview').replaceChildren();
+    $('pasted').value = '';
+    $('dropName').textContent = 'Choose a file or drop it here';
+    for (const id of ['seq', 'stream', 'session']) $(id).replaceChildren();
+  };
+  $('apply').onclick = () => {
+    if (!pending) return;
+    if (!$('interval').reportValidity()) return;
+    const cfg = {
+      seq: +$('seq').value,
+      stream: +$('stream').value,
+      session: +$('session').value,
+      bits: +$('bits').value,
+      interval: $('interval').value === '' ? null : $('interval').valueAsNumber,
+    };
+    try {
+      setLog(pending, cfg);
+      $('importer').close();
+      say('Log analyzed · Window rule set to 8 of 10');
+    } catch (err) {
+      importAlert(err.message);
+    }
+  };
+
+  // Reports intentionally contain only computed values, anonymous IDs and fixed text.
+  function report() {
+    const g = current(),
+      ms = result.interval;
+    const title = source.example === null ? 'Imported log' : 'Synthetic example';
+    const rows = result.streams
+      .map((s, i) => {
+        const t = A.windowTest(s, rule.width, rule.minimum);
+        return (
+          '<tr><td>' +
+          idFor(i) +
+          (s.warnings.length ? ' *' : '') +
+          '</td><td>' +
+          fmt(s.received) +
+          '</td><td>' +
+          fmt(s.expected) +
+          '</td><td>' +
+          fmt(s.missing) +
+          '</td><td>' +
+          esc(pct(s.loss)) +
+          '</td><td>' +
+          fmt(s.gaps.length) +
+          '</td><td>' +
+          fmt(s.longest) +
+          '</td><td>' +
+          fmt(s.duplicates) +
+          '</td><td>' +
+          fmt(s.late) +
+          '</td><td>' +
+          (t.total ? fmt(t.failed) + ' / ' + fmt(t.total) : '—') +
+          '</td></tr>'
+        );
+      })
+      .join('');
+    const warnings = result.streams
+      .map((s, i) =>
+        s.warnings.length ? '<p>* ' + idFor(i) + ' · ' + esc(s.warnings.join(' ')) + '</p>' : '',
+      )
+      .join('');
+    const largest = [...g.gaps].sort((a, b) => b.size - a.size || a.start - b.start).slice(0, 10);
+    return (
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;;style-src &apos;unsafe-inline&apos;"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Packet loss report · ' +
+      idFor(selected) +
+      '</title><style>body{margin:32px auto;max-width:1020px;padding:0 20px;color:#162e35;font:14px/1.45 Arial,sans-serif}' +
+      'h1,h2,p{margin:8px 0}h2{font-size:18px;margin-top:23px}strong{color:#00695d}p{color:#466067}svg{width:100%;max-height:200px}table{font-size:13px;width:100%;border-collapse:collapse;text-align:right}th,td{border-bottom:1px solid #dae5e5;padding:7px 6px}th:first-child,td:first-child{text-align:left}tr,figure{break-inside:avoid}figure{margin:8px 0}div{overflow:auto}small{display:block;margin-top:15px}@media print{body{margin:0;font-size:10pt;padding:0}div{overflow:visible}table{font-size:9pt}th,td{padding:4px}h2{break-after:avoid}svg{max-height:150px}}</style></head><body>' +
+      '<strong>PACKET LOSS ANALYZER / 1.0</strong><h1>Packet loss report</h1><p>' +
+      title +
+      ' · ' +
+      fmt(result.rows) +
+      ' arrivals · ' +
+      (result.bits ? result.bits + '-bit counter' : 'No wrap') +
+      ' · ' +
+      (ms === null ? 'No timing supplied' : duration(ms) + ' nominal interval') +
+      '</p>' +
+      '<h2>Stream comparison</h2><div><table><thead><tr><th>ID</th><th>Unique</th><th>Expected</th><th>Lost</th><th>Loss</th><th>Bursts</th><th>Max lost in a row</th><th>Duplicates</th><th>Late</th><th>Below rule / windows</th></tr></thead><tbody>' +
+      rows +
+      '</tbody></table></div>' +
+      warnings +
+      '<p>Windows advance one position. Each requires ' +
+      rule.minimum +
+      ' of ' +
+      rule.width +
+      ' packets. A dash means insufficient data.</p>' +
+      '<figure><h2>' +
+      idFor(selected) +
+      ' · Loss timeline</h2><p>Missing packets per bin · ' +
+      (ms === null ? 'Packet offsets' : 'Estimated elapsed time') +
+      '</p>' +
+      chartSVG(g, A.histogram(g, 0, g.expected, 90), 940, 190, ms) +
+      '</figure>' +
+      '<h2>' +
+      idFor(selected) +
+      ' · Largest bursts (' +
+      largest.length +
+      ' of ' +
+      fmt(g.gaps.length) +
+      ')</h2>' +
+      (largest.length
+        ? '<table><thead><tr><th>Offset</th><th>Missing sequence range</th><th>Lost</th><th>Est. duration</th></tr></thead><tbody>' +
+          largest
+            .map(
+              (b) =>
+                '<tr><td>' +
+                fmt(b.start) +
+                '</td><td>' +
+                seqRange(g, b) +
+                '</td><td>' +
+                fmt(b.size) +
+                '</td><td>' +
+                duration(msFor(b.size, result)) +
+                '</td></tr>',
+            )
+            .join('') +
+          '</tbody></table>'
+        : '<p>No internal gaps observed.</p>') +
+      '<small>Loss = missing / expected within the observed sequence span. Duplicate counters count once. Late arrivals fill gaps. The model assumes unit steps and a separate stream for each session. Wrap mode requires displacements smaller than half a counter cycle. No loss can be inferred outside the observed range. Durations reflect missing slots at a fixed rate. They do not measure wall-clock downtime.</small></body></html>'
+    );
+  }
+  function save(name, text, type = 'text/csv') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  $('template').onclick = $('getCSV').onclick = () =>
+    save(
+      'sequence-template.csv',
+      'stream,session,sequence\r\nProbe A,1,101\r\nProbe A,1,103\r\nProbe A,1,104\r\n',
+    );
+  all('[data-save]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const what = b.dataset.save;
+        if (what === 'sample') save('sample.csv', PacketExamples.make(source.example).text);
+        else if (what === 'report') save('packet-loss-report.html', report(), 'text/html');
+        else save('packet-loss-' + what + '.csv', A.csv(result, rule, what === 'gaps'));
+        $('exporter').close();
+        if (what === 'report') say('Open the downloaded report to print or save as PDF.');
+      }),
+  );
+  example(0);
+})();
+</script>
+</body>
+</html>
